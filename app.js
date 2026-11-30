@@ -9,6 +9,7 @@ import {
 import {
     getFirestore,
     doc,
+    collection,
     setDoc,
     getDoc,
     updateDoc,
@@ -165,6 +166,52 @@ function renderSidebarProfile() {
         document.getElementById("sidebar-avatar").src = currentProfile.avatar;
     }
 }
+//sojalsojalsojalsojal//
+const messageText = messageInput.value.trim();
+if (!messageText || !auth.currentUser) return;
+
+await addDoc(collection(db, "global_chat"), {
+  text: messageText,
+  senderId: auth.currentUser.uid,
+  senderName: currentUserData?.name || auth.currentUser.displayName || auth.currentUser.email || "Member",
+  createdAt: serverTimestamp()
+});
+
+messageInput.value = "";
+const chatMessagesContainer = document.getElementById("global-chat-messages");
+
+function listenGlobalChat() {
+  if (!chatMessagesContainer) return;
+
+  const q = query(
+    collection(db, "global_chat"),
+    orderBy("createdAt", "asc")
+  );
+
+  onSnapshot(q, (snapshot) => {
+    chatMessagesContainer.innerHTML = "";
+
+    snapshot.forEach((docSnap) => {
+      const msg = docSnap.data();
+      const text = msg.text ?? msg.message ?? "";
+      const senderName = msg.senderName || "Member";
+      const isMine = auth.currentUser && msg.senderId === auth.currentUser.uid;
+
+      const msgDiv = document.createElement("div");
+      msgDiv.className = isMine ? "chat-msg mine" : "chat-msg other";
+      msgDiv.innerHTML = `
+        <div class="chat-sender">${senderName}</div>
+        <div class="chat-text">${text}</div>
+      `;
+
+      chatMessagesContainer.appendChild(msgDiv);
+    });
+
+    chatMessagesContainer.scrollTop = chatMessagesContainer.scrollHeight;
+  });
+}
+
+listenGlobalChat();
 
 // প্রোফাইল এডিট
 window.toggleProfileModal = function () {
