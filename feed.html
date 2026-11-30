@@ -2,11 +2,11 @@
 <html lang="bn">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>কলেজ কানেক্ট — হোম ফিড</title>
     <link rel="stylesheet" href="style.css">
 </head>
-<body oncontextmenu="return false;">
+<body data-view="feed" oncontextmenu="return false;">
 
     <!-- টপ নেভিগেশন বার -->
     <header class="topbar">
@@ -16,176 +16,138 @@
         </div>
 
         <div class="center-tabs">
-            <button class="top-tab active" id="tab-feed" onclick="focusSection('feed')">হোম ফিড</button>
-            <button class="top-tab" id="tab-notices" onclick="focusSection('notices')">নোটিশ বোর্ড</button>
-            <button class="top-tab" id="tab-chat" onclick="focusSection('chat')">মেসেঞ্জার</button>
+            <button class="top-tab active" data-tab="feed" onclick="focusSection('feed')">হোম ফিড</button>
+            <button class="top-tab" data-tab="notices" onclick="focusSection('notices')">নোটিশ বোর্ড</button>
+            <button class="top-tab" data-tab="chat" onclick="focusSection('chat')">মেসেঞ্জার</button>
         </div>
 
         <div class="right-controls">
-            <button class="icon-badge-btn" onclick="toggleNotifications()" title="নোটিফিকেশন">
+            <button class="icon-btn" id="theme-btn" onclick="toggleTheme()" title="থিম পরিবর্তন">🌙</button>
+            <button class="icon-btn" onclick="toggleNotifications()" title="নোটিফিকেশন">
                 🔔 <span class="count-pill hidden" id="notif-badge">0</span>
             </button>
-            <button class="btn-sub" onclick="toggleProfileModal()">প্রোফাইল</button>
-            <button class="btn-sub" style="color: var(--danger-text); background: var(--danger-bg);" onclick="logoutUser()">লগআউট</button>
+            <button class="btn-sub hide-mobile" onclick="toggleProfileModal()">প্রোফাইল</button>
+            <button class="btn-sub btn-danger" onclick="logoutUser()">লগআউট</button>
         </div>
     </header>
 
     <!-- নোটিফিকেশন পপওভার -->
     <div id="notif-dropdown" class="notif-popover hidden">
-        <div style="font-size: 13.5px; font-weight: 700; margin-bottom: 10px;">সাম্প্রতিক অ্যাক্টিভিটি</div>
-        <div id="notif-list" style="font-size: 13px; color: var(--text-muted);">কোনো নোটিফিকেশন নেই।</div>
+        <div class="popover-title">সাম্প্রতিক অ্যাক্টিভিটি</div>
+        <div id="notif-list"><div class="empty-state">কোনো নোটিফিকেশন নেই।</div></div>
     </div>
 
     <!-- প্রোফাইল এডিট মোডাল -->
-    <div id="profile-modal" class="modal-card hidden">
-        <h3 style="font-size: 16px; margin-bottom: 14px;">প্রোফাইল আপডেট করুন</h3>
-        <input type="text" id="edit-name" placeholder="আপনার নাম">
-        <input type="text" id="edit-bio" placeholder="বায়ো (যেমন: HSC '27, Science)">
-        <label style="font-size: 12.5px; color: var(--text-muted); display: block; margin-bottom: 6px;">নতুন প্রোফাইল ছবি:</label>
-        <input type="file" id="edit-avatar-file" accept="image/*">
-        <div style="display: flex; gap: 8px; margin-top: 8px;">
-            <button class="btn-primary" onclick="saveProfileChanges()">সেভ করুন</button>
-            <button class="btn-sub" onclick="toggleProfileModal()">বাতিল</button>
+    <div id="profile-modal" class="modal-backdrop hidden" onclick="if(event.target===this) toggleProfileModal()">
+        <div class="modal-card">
+            <h3>প্রোফাইল আপডেট করুন</h3>
+            <input type="text" id="edit-name" placeholder="আপনার নাম">
+            <input type="text" id="edit-bio" placeholder="বায়ো (যেমন: HSC '27, Science)">
+            <label class="field-label">নতুন প্রোফাইল ছবি:</label>
+            <input type="file" id="edit-avatar-file" accept="image/*">
+            <div class="row-gap">
+                <button class="btn-primary" id="save-profile-btn" onclick="saveProfileChanges()">সেভ করুন</button>
+                <button class="btn-sub" onclick="toggleProfileModal()">বাতিল</button>
+            </div>
         </div>
     </div>
 
-    <!-- থ্রি-ওয়ে মেইন কন্টেইনার -->
     <div class="three-way-layout">
 
-        <!-- ১. বাম কলাম: প্রোফাইল কার্ড ও শর্টকাট -->
-        <aside class="sticky-col">
+        <!-- ১. বাম কলাম -->
+        <aside class="sticky-col v-profile" id="left-col">
             <div class="panel">
                 <div class="profile-summary">
-                    <img id="sidebar-avatar" class="avatar-md" src="https://ui-avatars.com/api/?name=Member&background=18181B&color=fff" alt="Profile">
+                    <img id="sidebar-avatar" class="avatar-md" src="https://ui-avatars.com/api/?name=Member&background=6366F1&color=fff" alt="Profile">
                     <div>
-                        <div id="sidebar-name" style="font-size: 15px; font-weight: 700;">লোড হচ্ছে...</div>
-                        <div id="sidebar-username" style="font-size: 12.5px; color: var(--text-muted);">@user</div>
+                        <div id="sidebar-name" class="profile-name">লোড হচ্ছে...</div>
+                        <div id="sidebar-username" class="profile-user">@user</div>
                         <span id="sidebar-role-badge" class="role-pill">student</span>
                     </div>
                 </div>
-                <p id="sidebar-bio" style="font-size: 13px; color: var(--text-body); line-height: 1.45;"></p>
+                <p id="sidebar-bio" class="profile-bio"></p>
             </div>
 
-            <div class="panel" style="padding: 10px;">
-                <button class="side-link active" id="side-all" onclick="setFeedFilter('all')">
-                    <span>সব পোস্ট দেখুন</span>
-                </button>
-                <button class="side-link" id="side-media" onclick="setFeedFilter('media')">
-                    <span>ছবি ও ভিডিও</span>
-                </button>
-                <button class="side-link" onclick="switchChatTarget('global', 'কমিউনিটি গ্রুপ চ্যাট')">
-                    <span>গ্লোবাল চ্যাট রুম</span>
-                </button>
-                <button class="side-link" onclick="toggleProfileModal()">
-                    <span>প্রোফাইল এডিট করুন</span>
-                </button>
+            <div class="panel tight">
+                <button class="side-link active" id="side-all" onclick="setFeedFilter('all')"><span>🏠 সব পোস্ট দেখুন</span></button>
+                <button class="side-link" id="side-media" onclick="setFeedFilter('media')"><span>🖼️ ছবি ও ভিডিও</span></button>
+                <button class="side-link" onclick="switchChatTarget('global', 'কমিউনিটি গ্রুপ চ্যাট'); focusSection('chat')"><span>💬 গ্লোবাল চ্যাট রুম</span></button>
+                <button class="side-link" onclick="toggleProfileModal()"><span>✏️ প্রোফাইল এডিট করুন</span></button>
+                <button class="side-link show-mobile-only" onclick="logoutUser()"><span>🚪 লগআউট</span></button>
             </div>
         </aside>
 
-        <!-- ২. মাঝের কলাম: নোটিশ বোর্ড, পোস্ট কম্পোজার ও ফিড -->
+        <!-- ২. মাঝের কলাম -->
         <main id="middle-feed-column">
-            <!-- অফিসিয়াল নোটিশ বোর্ড -->
-            <section class="notice-banner" id="notice-section">
-                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
-                    <h3 style="font-size: 15px; color: var(--accent-warm);">📌 অফিসিয়াল নোটিশ বোর্ড</h3>
-                    <span style="font-size: 11.5px; color: var(--text-muted);">শুধুমাত্র Owner নিয়ন্ত্রিত</span>
+            <!-- নোটিশ বোর্ড -->
+            <section class="notice-banner v-notices" id="notice-section">
+                <div class="notice-head">
+                    <h3>📌 অফিসিয়াল নোটিশ বোর্ড</h3>
+                    <span>শুধুমাত্র Owner নিয়ন্ত্রিত</span>
                 </div>
-                <div id="notice-list">
-                    <p style="font-size: 13px; color: var(--text-muted);">নোটিশ লোড হচ্ছে...</p>
-                </div>
+                <div id="notice-list"><div class="empty-state">নোটিশ লোড হচ্ছে...</div></div>
 
-                <!-- শুধুমাত্র owner এই প্যানেল দেখবে -->
-                <div id="admin-notice-panel" class="hidden" style="margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border-line);">
+                <div id="admin-notice-panel" class="hidden admin-panel">
                     <input type="text" id="notice-input" placeholder="নতুন নোটিশ লিখুন...">
-                    <button class="btn-sub" style="background: var(--accent-soft); color: var(--accent-warm); border-color: #FCD34D;" onclick="publishNotice()">নোটিশ প্রকাশ করুন</button>
+                    <button class="btn-warm" onclick="publishNotice()">নোটিশ প্রকাশ করুন</button>
                 </div>
             </section>
 
-            <!-- পোস্ট ক্রিয়েট বক্স -->
-            <section class="panel" id="composer-section">
-                <textarea id="post-text" rows="3" placeholder="আজকের কোনো আপডেট, নোট, ছবি বা ভিডিও সবার সাথে শেয়ার করুন..."></textarea>
-                <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;">
-                    <div style="display: flex; align-items: center; gap: 10px;">
-                        <label class="btn-sub" style="cursor: pointer;">
-                            ছবি / ভিডিও যুক্ত করুন
+            <!-- পোস্ট ক্রিয়েট বক্স -->
+            <section class="panel v-feed" id="composer-section">
+                <textarea id="post-text" rows="3" placeholder="আজকের কোনো আপডেট, নোট, ছবি বা ভিডিও সবার সাথে শেয়ার করুন..."></textarea>
+                <div class="composer-row">
+                    <div class="row-gap">
+                        <label class="btn-sub pointer">
+                            📎 ছবি / ভিডিও
                             <input type="file" id="post-media-file" accept="image/*,video/*" class="hidden" onchange="previewMediaName()">
                         </label>
-                        <span id="selected-media-name" style="font-size: 12px; color: var(--text-muted);"></span>
+                        <span id="selected-media-name" class="muted-small"></span>
                     </div>
-                    <button class="btn-primary" style="width: auto; padding: 9px 22px;" id="post-submit-btn" onclick="createPost()">পোস্ট করুন</button>
+                    <button class="btn-primary auto" id="post-submit-btn" onclick="createPost()">পোস্ট করুন</button>
                 </div>
             </section>
 
-            <!-- ফিড ফিল্টার ট্যাব -->
-            <div class="feed-filter-bar">
+            <!-- ফিল্টার -->
+            <div class="feed-filter-bar v-feed">
                 <button class="filter-chip active" id="chip-all" onclick="setFeedFilter('all')">সব পোস্ট</button>
-                <button class="filter-chip" id="chip-media" onclick="setFeedFilter('media')">মিডিয়া (ছবি ও ভিডিও)</button>
+                <button class="filter-chip" id="chip-media" onclick="setFeedFilter('media')">মিডিয়া (ছবি ও ভিডিও)</button>
             </div>
 
-            <!-- লাইভ পোস্ট ফিড -->
-            <section id="feed-list"></section>
+            <!-- পোস্ট ফিড -->
+            <section id="feed-list" class="v-feed"></section>
         </main>
 
-        <!-- ৩. ডান কলাম: মেম্বার লিস্ট ও মেসেঞ্জার -->
-        <aside class="right-rail">
+        <!-- ৩. ডান কলাম -->
+        <aside class="right-rail v-chat" id="right-rail">
             <div class="panel">
-                <div style="font-size: 13.5px; font-weight: 700; margin-bottom: 10px;">সদস্য তালিকা (মেসেজ করতে ক্লিক করুন)</div>
-                <div id="members-list" style="max-height: 185px; overflow-y: auto;"></div>
+                <div class="popover-title">সদস্য তালিকা <span class="muted-small">(মেসেজ করতে ক্লিক করুন)</span></div>
+                <div id="members-list" class="members-scroll"></div>
             </div>
 
             <div class="panel" id="chat-section">
-                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
-                    <div id="chat-header-title" style="font-size: 14.5px; font-weight: 700;">কমিউনিটি গ্রুপ চ্যাট</div>
-                    <button class="btn-sub" style="padding: 4px 10px; font-size: 11.5px;" onclick="switchChatTarget('global', 'কমিউনিটি গ্রুপ চ্যাট')">গ্রুপ চ্যাট</button>
+                <div class="chat-head">
+                    <div id="chat-header-title">কমিউনিটি গ্রুপ চ্যাট</div>
+                    <button class="btn-sub small" onclick="switchChatTarget('global', 'কমিউনিটি গ্রুপ চ্যাট')">গ্রুপ চ্যাট</button>
                 </div>
                 <div class="chat-box-area" id="chat-messages"></div>
-                <div style="display: flex; gap: 8px;">
-                    <input type="text" id="chat-input" style="margin-bottom: 0;" placeholder="মেসেজ লিখুন..." onkeypress="if(event.key==='Enter') sendMessage()">
-                    <button class="btn-primary" style="width: auto; padding: 0 15px;" onclick="sendMessage()">পাঠান</button>
+                <div class="chat-form">
+                    <input type="text" id="chat-input" placeholder="মেসেজ লিখুন..." onkeydown="if(event.key==='Enter') sendMessage()">
+                    <button class="btn-primary auto" onclick="sendMessage()">পাঠান</button>
                 </div>
             </div>
         </aside>
 
     </div>
 
+    <!-- মোবাইল বটম নেভিগেশন -->
+    <nav class="bottom-nav">
+        <button class="bottom-tab active" data-tab="feed" onclick="focusSection('feed')"><span>🏠</span>হোম</button>
+        <button class="bottom-tab" data-tab="notices" onclick="focusSection('notices')"><span>📌</span>নোটিশ</button>
+        <button class="bottom-tab" data-tab="chat" onclick="focusSection('chat')"><span>💬</span>চ্যাট</button>
+        <button class="bottom-tab" data-tab="profile" onclick="focusSection('profile')"><span>👤</span>প্রোফাইল</button>
+    </nav>
+
     <script type="module" src="app.js"></script>
-    <script>
-    document.addEventListener("DOMContentLoaded", () => {
-        const isAuthView =
-            document.getElementById("login-email") ||
-            document.getElementById("reg-name") ||
-            document.querySelector(".auth-wrapper, .auth-container");
-
-        if (isAuthView) {
-            document.body.setAttribute("data-ui-mode", "centered-auth");
-            Object.assign(document.body.style, {
-                display: "flex",
-                flexDirection: "column",
-                justifyContent: "center",
-                alignItems: "center",
-                minHeight: "100vh",
-                margin: "0"
-            });
-        } else {
-            document.body.setAttribute("data-ui-mode", "editorial-white");
-        }
-
-        const polishElements = () => {
-            document.querySelectorAll("button, input, textarea, .post-card, .panel").forEach((el) => {
-                if (!el.hasAttribute("data-polished")) {
-                    el.setAttribute("data-polished", "true");
-                    if (el.tagName === "INPUT" || el.tagName === "TEXTAREA") {
-                        el.style.borderRadius = "10px";
-                    }
-                }
-            });
-        };
-
-        polishElements();
-
-        const observer = new MutationObserver(() => polishElements());
-        observer.observe(document.body, { childList: true, subtree: true });
-    });
-    </script>
 </body>
 </html>
