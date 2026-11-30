@@ -7,7 +7,7 @@ import {
     signOut
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import {
-    getFirestore,
+    initializeFirestore,
     doc,
     collection,
     setDoc,
@@ -38,13 +38,15 @@ const firebaseConfig = {
 };
 
 // Cloudinary (ছবি ও ভিডিও আপলোড)
-// সতর্কতা: Preset নামে স্পেস আছে ("collage media"); আপলোড ফেইল করলে Cloudinary-তে নাম হুবহু মিলিয়ে নিন
 const CLOUDINARY_CLOUD_NAME = "pr9aabcx";
 const CLOUDINARY_UPLOAD_PRESET = "collage media";
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
-const db = getFirestore(app);
+
+// গুরুত্বপূর্ণ: Long-polling চালু। অনেক মোবাইল ডাটা/ISP-তে Firestore-এর
+// স্ট্রিমিং কানেকশন আটকে যায়, তখন মেসেজ শুধু নিজের স্ক্রিনে থাকে, অন্যের কাছে যায় না।
+const db = initializeFirestore(app, { experimentalForceLongPolling: true });
 
 /* ============================================================
    স্টেট ও হেল্পার
@@ -53,6 +55,7 @@ let currentUser = null;
 let currentProfile = null;
 let activeChatRoom = "global";
 let unsubscribeChat = null;
+let connTimer = null;
 let currentFeedFilter = "all";
 let allLoadedPosts = [];
 let noticesCache = {};
@@ -71,7 +74,7 @@ const esc = (s) =>
     }[c]));
 
 const avatarFor = (name, url) =>
-    url || `https://ui-avatars.com/api/?name=${encodeURIComponent(name || "U")}&background=6366F1&color=fff`;
+    url || `https://ui-avatars.com/api/?name=${encodeURIComponent(name || "U")}&background=0A66C2&color=fff`;
 
 function fmtTime(ts) {
     try {
@@ -80,28 +83,7 @@ function fmtTime(ts) {
         return d.toLocaleString("bn-BD", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
     } catch { return ""; }
 }
-
 const tsMillis = (ts) => (ts && ts.toMillis ? ts.toMillis() : Date.now());
-
-/* ============================================================
-   থিম (লাইট / ডার্ক)
-   ============================================================ */
-function applyTheme(t) {
-    document.documentElement.setAttribute("data-theme", t);
-    const b = $("theme-btn");
-    if (b) b.textContent = t === "dark" ? "☀️" : "🌙";
-}
-(function initTheme() {
-    let t = null;
-    try { t = localStorage.getItem("cc_theme"); } catch {}
-    if (!t) t = window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
-    applyTheme(t);
-})();
-window.toggleTheme = function () {
-    const next = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
-    applyTheme(next);
-    try { localStorage.setItem("cc_theme", next); } catch {}
-};
 
 /* ============================================================
    স্ক্রিনশট সতর্কতা
@@ -192,7 +174,6 @@ window.logoutUser = async function () {
     window.location.href = "index.html";
 };
 
-// Enter চাপলে লগইন/রেজিস্টার
 ["login-email", "login-password"].forEach((id) => {
     const el = $(id);
     if (el) el.addEventListener("keydown", (e) => { if (e.key === "Enter") window.loginUser(); });
@@ -209,7 +190,6 @@ onAuthStateChanged(auth, async (user) => {
     if (user) {
         currentUser = user;
 
-        // লগইন পেজে থাকলে ফিডে পাঠাও (রেজিস্ট্রেশন চলাকালীন নয়)
         if (isAuthPage()) {
             if (!registering) window.location.replace("feed.html");
             return;
@@ -338,8 +318,7 @@ window.publishNotice = async function () {
 
 window.editNotice = async function (id) {
     if (!currentProfile || currentProfile.role !== "owner") return;
-    const old = noticesCache[id] || "";
-    const updated = prompt("নোটিশটি এডিট করুন:", old);
+    const updated = prompt("নোটিশটি এডিট করুন:", noticesCache[id] || "");
     if (updated && updated.trim()) {
         try { await updateDoc(doc(db, "notices", id), { text: updated.trim() }); }
         catch (err) { alert("এডিট করা যায়নি: " + err.message); }
@@ -468,7 +447,7 @@ function renderPostsFeed() {
     const feed = $("feed-list");
     if (!feed) return;
 
-    // কমেন্ট ড্রাফট সংরক্ষণ (রি-রেন্ডারে লেখা হারিয়ে যাওয়া ঠেকাতে)
+    // কমেন্টের অসমাপ্ত লেখা রি-রেন্ডারে হারিয়ে যাওয়া ঠেকানো
     const drafts = {};
     let focusedId = null;
     feed.querySelectorAll(".comment-input").forEach((i) => {
@@ -525,9 +504,9 @@ function renderPostsFeed() {
             </div>
             <div class="post-action-row">
                 <button class="post-action-btn ${isLiked ? "active-like" : ""}" onclick="toggleLike('${p.id}', ${isLiked ? "true" : "false"})">
-                    ${isLiked ? "❤️ লাইক দিয়েছেন" : "🤍 লাইক"}
+                    ${isLiked ? "লাইক দিয়েছেন" : "লাইক"}
                 </button>
-                <button class="post-action-btn" onclick="document.getElementById('c-input-${p.id}').focus()">💬 কমেন্ট</button>
+                <button class="post-action-btn" onclick="document.getElementById('c-input-${p.id}').focus()">কমেন্ট</button>
             </div>
             <div class="comments-wrap">
                 ${commentsHTML}
@@ -540,11 +519,7 @@ function renderPostsFeed() {
         feed.appendChild(card);
     });
 
-    // ড্রাফট ফিরিয়ে আনা
-    Object.keys(drafts).forEach((id) => {
-        const el = $(id);
-        if (el) el.value = drafts[id];
-    });
+    Object.keys(drafts).forEach((id) => { const el = $(id); if (el) el.value = drafts[id]; });
     if (focusedId && $(focusedId)) $(focusedId).focus();
 }
 
@@ -566,7 +541,6 @@ window.addComment = async function (postId) {
     input.value = "";
     try {
         await updateDoc(doc(db, "posts", postId), {
-            // t যোগ করায় একই কমেন্ট দ্বিতীয়বার দিলেও arrayUnion বাদ দেবে না
             comments: arrayUnion({ user: currentProfile.name, text, t: Date.now() })
         });
     } catch (err) {
@@ -628,6 +602,13 @@ function listenMembers() {
 /* ============================================================
    রিয়েলটাইম চ্যাট
    ============================================================ */
+function setChatStatus(text, kind) {
+    const el = $("chat-status");
+    if (!el) return;
+    el.textContent = text || "";
+    el.className = "chat-status" + (text ? " " + kind : "");
+}
+
 window.switchChatTarget = function (roomId, title) {
     if (!roomId || !currentUser) return;
 
@@ -639,25 +620,39 @@ window.switchChatTarget = function (roomId, title) {
     });
 
     if (unsubscribeChat) { unsubscribeChat(); unsubscribeChat = null; }
+    clearTimeout(connTimer);
 
     const win = $("chat-messages");
     if (win) win.innerHTML = `<div class="empty-state">মেসেজ লোড হচ্ছে...</div>`;
 
-    // সর্বশেষ ১৫০টি মেসেজ
+    let serverOk = false;
+    setChatStatus("সার্ভারের সাথে সংযোগ হচ্ছে...", "warn");
+    connTimer = setTimeout(() => {
+        if (roomId === activeChatRoom && !serverOk) {
+            setChatStatus("সার্ভারের সাথে সংযোগ হচ্ছে না। ইন্টারনেট বা Firestore Rules চেক করুন।", "err");
+        }
+    }, 10000);
+
     const q = query(
         collection(db, "chats", roomId, "messages"),
         orderBy("createdAt", "desc"),
         limit(150)
     );
 
-    unsubscribeChat = onSnapshot(q, (snap) => {
-        // দ্রুত রুম বদলালে পুরনো রুমের ডাটা যেন না আসে
+    unsubscribeChat = onSnapshot(q, { includeMetadataChanges: true }, (snap) => {
         if (roomId !== activeChatRoom) return;
+
+        if (!snap.metadata.fromCache) {
+            serverOk = true;
+            clearTimeout(connTimer);
+            setChatStatus("সংযুক্ত", "ok");
+        }
+
         const box = $("chat-messages");
         if (!box) return;
 
         const msgs = [];
-        snap.forEach((d) => msgs.push(d.data()));
+        snap.forEach((d) => msgs.push({ data: d.data(), pending: d.metadata.hasPendingWrites }));
         msgs.reverse();
 
         box.innerHTML = "";
@@ -666,7 +661,7 @@ window.switchChatTarget = function (roomId, title) {
             return;
         }
 
-        msgs.forEach((m) => {
+        msgs.forEach(({ data: m, pending }) => {
             const isMine = m.senderId === currentUser.uid;
             const text = m.text ?? m.message ?? "";
             const div = document.createElement("div");
@@ -674,16 +669,18 @@ window.switchChatTarget = function (roomId, title) {
             div.innerHTML = `
                 ${!isMine ? `<div class="bubble-name">${esc(m.senderName || "সদস্য")}</div>` : ""}
                 <div>${esc(text)}</div>
-                <div class="bubble-time">${fmtTime(m.createdAt)}</div>
+                <div class="bubble-time">${pending ? "পাঠানো হচ্ছে..." : fmtTime(m.createdAt)}</div>
             `;
             box.appendChild(div);
         });
         box.scrollTop = box.scrollHeight;
     }, (err) => {
         console.error("Chat listener error:", err);
+        clearTimeout(connTimer);
+        setChatStatus("", "");
         const box = $("chat-messages");
         if (box) {
-            box.innerHTML = `<div class="chat-error">⚠️ চ্যাট লোড করা যায়নি।<br>
+            box.innerHTML = `<div class="chat-error">চ্যাট লোড করা যায়নি।<br>
                 Firebase Console → Firestore → Rules এ chats এর পড়ার অনুমতি দিন।<br>
                 <small>${esc(err.code || err.message)}</small></div>`;
         }
@@ -706,6 +703,11 @@ window.sendMessage = async function () {
     input.value = "";
     input.focus();
 
+    // কানেকশন না থাকলে addDoc কখনো শেষ হয় না; তাই ১০ সেকেন্ড পর সতর্কবার্তা
+    const warn = setTimeout(() => {
+        setChatStatus("মেসেজ সার্ভারে পৌঁছায়নি। ইন্টারনেট বা Firestore Rules চেক করুন।", "err");
+    }, 10000);
+
     try {
         await addDoc(collection(db, "chats", activeChatRoom, "messages"), {
             text,
@@ -713,10 +715,12 @@ window.sendMessage = async function () {
             senderName,
             createdAt: serverTimestamp()
         });
+        clearTimeout(warn);
     } catch (err) {
+        clearTimeout(warn);
         console.error("Send message error:", err);
         input.value = text;
-        alert("মেসেজ পাঠানো যায়নি: " + err.message);
+        setChatStatus("মেসেজ পাঠানো যায়নি: " + (err.code || err.message), "err");
     }
 };
 
@@ -732,12 +736,8 @@ async function pushNotification(message) {
 }
 
 const seenKey = () => "cc_notif_seen_" + (currentUser ? currentUser.uid : "x");
-function getLastSeen() {
-    try { return Number(localStorage.getItem(seenKey()) || 0); } catch { return 0; }
-}
-function setLastSeen() {
-    try { localStorage.setItem(seenKey(), String(Date.now())); } catch {}
-}
+function getLastSeen() { try { return Number(localStorage.getItem(seenKey()) || 0); } catch { return 0; } }
+function setLastSeen() { try { localStorage.setItem(seenKey(), String(Date.now())); } catch {} }
 
 function listenNotifications() {
     const q = query(collection(db, "notifications"), orderBy("createdAt", "desc"), limit(30));
@@ -750,9 +750,7 @@ function listenNotifications() {
         let unseen = 0;
         const lastSeen = getLastSeen();
 
-        if (snap.empty) {
-            list.innerHTML = `<div class="empty-state">কোনো নোটিফিকেশন নেই।</div>`;
-        }
+        if (snap.empty) list.innerHTML = `<div class="empty-state">কোনো নোটিফিকেশন নেই।</div>`;
 
         snap.forEach((d) => {
             const n = d.data();
@@ -787,7 +785,6 @@ window.toggleNotifications = function () {
 };
 window.toggleNotifDropdown = window.toggleNotifications;
 
-// বাইরে ক্লিক করলে নোটিফিকেশন বন্ধ
 document.addEventListener("click", (e) => {
     const dd = $("notif-dropdown");
     if (!dd || dd.classList.contains("hidden")) return;
@@ -824,7 +821,7 @@ window.focusSection = function (name) {
     } else if (name === "notices") {
         const sec = $("notice-section");
         if (sec) sec.scrollIntoView({ behavior: "smooth", block: "start" });
-    } else if (name === "feed" || name === "profile") {
+    } else {
         window.scrollTo({ top: 0, behavior: "smooth" });
     }
 };
