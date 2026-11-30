@@ -14,7 +14,6 @@ import {
     getDoc,
     updateDoc,
     deleteDoc,
-    collection,
     addDoc,
     query,
     orderBy,
@@ -26,23 +25,14 @@ import {
 
 // ১. Firebase Config
 const firebaseConfig = {
-
-  apiKey: "AIzaSyC7ZmmLeKcrYA0p9Mh6zZSBfpATPslkvJE",
-
-  authDomain: "collage-connect-e69ac.firebaseapp.com",
-
-  projectId: "collage-connect-e69ac",
-
-  storageBucket: "collage-connect-e69ac.firebasestorage.app",
-
-  messagingSenderId: "873659698519",
-
-  appId: "1:873659698519:web:90567602804218f45b8212",
-
-  measurementId: "G-JXSDJCMKST"
-
+    apiKey: "AIzaSyC7ZmmLeKcrYA0p9Mh6zZSBfpATPslkvJE",
+    authDomain: "collage-connect-e69ac.firebaseapp.com",
+    projectId: "collage-connect-e69ac",
+    storageBucket: "collage-connect-e69ac.firebasestorage.app",
+    messagingSenderId: "873659698519",
+    appId: "1:873659698519:web:90567602804218f45b8212",
+    measurementId: "G-JXSDJCMKST"
 };
-
 
 // ২. Cloudinary Config (ছবি ও ভিডিও আপলোডের জন্য)
 const CLOUDINARY_CLOUD_NAME = "pr9aabcx";
@@ -144,7 +134,8 @@ onAuthStateChanged(auth, async (user) => {
         if (isFeed) {
             renderSidebarProfile();
             if (currentProfile.role === "owner") {
-                document.getElementById("admin-notice-panel").classList.remove("hidden");
+                const adminPanel = document.getElementById("admin-notice-panel");
+                if (adminPanel) adminPanel.classList.remove("hidden");
             }
             listenNotices();
             listenPosts();
@@ -158,67 +149,30 @@ onAuthStateChanged(auth, async (user) => {
 });
 
 function renderSidebarProfile() {
-    document.getElementById("sidebar-name").textContent = currentProfile.name || "User";
-    document.getElementById("sidebar-username").textContent = "@" + (currentProfile.username || "member");
-    document.getElementById("sidebar-role-badge").textContent = currentProfile.role || "student";
-    document.getElementById("sidebar-bio").textContent = currentProfile.bio || "";
-    if (currentProfile.avatar) {
-        document.getElementById("sidebar-avatar").src = currentProfile.avatar;
+    const nameEl = document.getElementById("sidebar-name");
+    const userEl = document.getElementById("sidebar-username");
+    const roleEl = document.getElementById("sidebar-role-badge");
+    const bioEl = document.getElementById("sidebar-bio");
+    const avatarEl = document.getElementById("sidebar-avatar");
+
+    if (nameEl) nameEl.textContent = currentProfile.name || "User";
+    if (userEl) userEl.textContent = "@" + (currentProfile.username || "member");
+    if (roleEl) roleEl.textContent = currentProfile.role || "student";
+    if (bioEl) bioEl.textContent = currentProfile.bio || "";
+    if (avatarEl && currentProfile.avatar) {
+        avatarEl.src = currentProfile.avatar;
     }
 }
-//sojalsojalsojalsojal//
-const messageText = messageInput.value.trim();
-if (!messageText || !auth.currentUser) return;
-
-await addDoc(collection(db, "global_chat"), {
-  text: messageText,
-  senderId: auth.currentUser.uid,
-  senderName: currentUserData?.name || auth.currentUser.displayName || auth.currentUser.email || "Member",
-  createdAt: serverTimestamp()
-});
-
-messageInput.value = "";
-const chatMessagesContainer = document.getElementById("global-chat-messages");
-
-function listenGlobalChat() {
-  if (!chatMessagesContainer) return;
-
-  const q = query(
-    collection(db, "global_chat"),
-    orderBy("createdAt", "asc")
-  );
-
-  onSnapshot(q, (snapshot) => {
-    chatMessagesContainer.innerHTML = "";
-
-    snapshot.forEach((docSnap) => {
-      const msg = docSnap.data();
-      const text = msg.text ?? msg.message ?? "";
-      const senderName = msg.senderName || "Member";
-      const isMine = auth.currentUser && msg.senderId === auth.currentUser.uid;
-
-      const msgDiv = document.createElement("div");
-      msgDiv.className = isMine ? "chat-msg mine" : "chat-msg other";
-      msgDiv.innerHTML = `
-        <div class="chat-sender">${senderName}</div>
-        <div class="chat-text">${text}</div>
-      `;
-
-      chatMessagesContainer.appendChild(msgDiv);
-    });
-
-    chatMessagesContainer.scrollTop = chatMessagesContainer.scrollHeight;
-  });
-}
-
-listenGlobalChat();
 
 // প্রোফাইল এডিট
 window.toggleProfileModal = function () {
     const modal = document.getElementById("profile-modal");
+    if (!modal) return;
     modal.classList.toggle("hidden");
-    document.getElementById("edit-name").value = currentProfile.name || "";
-    document.getElementById("edit-bio").value = currentProfile.bio || "";
+    const editName = document.getElementById("edit-name");
+    const editBio = document.getElementById("edit-bio");
+    if (editName) editName.value = currentProfile.name || "";
+    if (editBio) editBio.value = currentProfile.bio || "";
 };
 
 window.saveProfileChanges = async function () {
@@ -277,6 +231,7 @@ function listenNotices() {
     const q = query(collection(db, "notices"), orderBy("createdAt", "desc"));
     onSnapshot(q, (snap) => {
         const list = document.getElementById("notice-list");
+        if (!list) return;
         if (snap.empty) {
             list.innerHTML = `<p style="font-size:13px; color:var(--text-muted);">এখনো কোনো নোটিশ দেওয়া হয়নি।</p>`;
             return;
@@ -346,10 +301,15 @@ window.createPost = async function () {
 
 window.setFeedFilter = function (mode) {
     currentFeedFilter = mode;
-    document.getElementById("chip-all").classList.toggle("active", mode === "all");
-    document.getElementById("chip-media").classList.toggle("active", mode === "media");
-    document.getElementById("side-all").classList.toggle("active", mode === "all");
-    document.getElementById("side-media").classList.toggle("active", mode === "media");
+    const chipAll = document.getElementById("chip-all");
+    const chipMedia = document.getElementById("chip-media");
+    const sideAll = document.getElementById("side-all");
+    const sideMedia = document.getElementById("side-media");
+
+    if (chipAll) chipAll.classList.toggle("active", mode === "all");
+    if (chipMedia) chipMedia.classList.toggle("active", mode === "media");
+    if (sideAll) sideAll.classList.toggle("active", mode === "all");
+    if (sideMedia) sideMedia.classList.toggle("active", mode === "media");
     renderPostsFeed();
 };
 
@@ -366,6 +326,7 @@ function listenPosts() {
 
 function renderPostsFeed() {
     const feed = document.getElementById("feed-list");
+    if (!feed) return;
     feed.innerHTML = "";
 
     const filtered = currentFeedFilter === "media"
@@ -380,8 +341,8 @@ function renderPostsFeed() {
     filtered.forEach((p) => {
         const likes = p.likes || [];
         const comments = p.comments || [];
-        const isLiked = likes.includes(currentUser.uid);
-        const canDelete = p.authorId === currentUser.uid || currentProfile.role === "owner";
+        const isLiked = currentUser && likes.includes(currentUser.uid);
+        const canDelete = currentUser && (p.authorId === currentUser.uid || currentProfile.role === "owner");
 
         let mediaHTML = "";
         if (p.mediaUrl) {
@@ -434,12 +395,14 @@ function renderPostsFeed() {
 }
 
 window.toggleLike = async function (postId, isLiked) {
+    if (!currentUser) return;
     await updateDoc(doc(db, "posts", postId), {
         likes: isLiked ? arrayRemove(currentUser.uid) : arrayUnion(currentUser.uid)
     });
 };
 
 window.addComment = async function (postId) {
+    if (!currentUser) return;
     const input = document.getElementById(`c-input-${postId}`);
     const text = input.value.trim();
     if (!text) return;
@@ -456,10 +419,11 @@ window.deletePost = async function (postId) {
     }
 };
 
-// মেম্বার লিস্ট ও চ্যাট
+// মেম্বার লিস্ট ও রিয়েলটাইম চ্যাট
 function listenMembers() {
     onSnapshot(collection(db, "users"), (snap) => {
         const list = document.getElementById("members-list");
+        if (!list || !currentUser) return;
         list.innerHTML = "";
         snap.forEach((d) => {
             const u = d.data();
@@ -484,38 +448,74 @@ function listenMembers() {
 }
 
 window.switchChatTarget = function (roomId, title) {
-    activeChatRoom = roomId;
-    document.getElementById("chat-header-title").textContent = title;
-    if (unsubscribeChat) unsubscribeChat();
+    if (!roomId || !currentUser) return;
 
-    const q = query(collection(db, "chats", roomId, "messages"), orderBy("createdAt", "asc"));
+    activeChatRoom = roomId;
+    const headerTitle = document.getElementById("chat-header-title");
+    if (headerTitle) headerTitle.textContent = title || "চ্যাট";
+
+    if (unsubscribeChat) {
+        unsubscribeChat();
+        unsubscribeChat = null;
+    }
+
+    const q = query(
+        collection(db, "chats", activeChatRoom, "messages"),
+        orderBy("createdAt", "asc")
+    );
+
     unsubscribeChat = onSnapshot(q, (snap) => {
         const win = document.getElementById("chat-messages");
+        if (!win) return;
+
         win.innerHTML = "";
         snap.forEach((d) => {
             const m = d.data();
             const isMine = m.senderId === currentUser.uid;
+            const senderLabel = m.senderName || "সদস্য";
+            const msgText = m.text ?? m.message ?? "";
+
             const div = document.createElement("div");
             div.className = `bubble ${isMine ? "mine" : "theirs"}`;
-            div.innerHTML = `${!isMine ? `<div style="font-size:10.5px; color:var(--text-muted); margin-bottom:2px;">${m.senderName}</div>` : ""}${m.text}`;
+            div.innerHTML = `
+                ${!isMine ? `<div style="font-size:10.5px; color:var(--text-muted); margin-bottom:2px;">${senderLabel}</div>` : ""}
+                <div>${msgText}</div>
+            `;
             win.appendChild(div);
         });
+
         win.scrollTop = win.scrollHeight;
+    }, (err) => {
+        console.error("Chat listener error:", err);
     });
 };
 
 window.sendMessage = async function () {
     const input = document.getElementById("chat-input");
+    if (!input || !currentUser) return;
+
     const text = input.value.trim();
     if (!text) return;
 
-    await addDoc(collection(db, "chats", activeChatRoom, "messages"), {
-        text,
-        senderId: currentUser.uid,
-        senderName: currentProfile.name,
-        createdAt: serverTimestamp()
-    });
+    const senderName =
+        (currentProfile && currentProfile.name) ||
+        currentUser.displayName ||
+        currentUser.email ||
+        "সদস্য";
+
     input.value = "";
+
+    try {
+        await addDoc(collection(db, "chats", activeChatRoom, "messages"), {
+            text,
+            senderId: currentUser.uid,
+            senderName,
+            createdAt: serverTimestamp()
+        });
+    } catch (err) {
+        console.error("Send message error:", err);
+        alert("মেসেজ পাঠানো যায়নি: " + err.message);
+    }
 };
 
 // নোটিফিকেশন ও টপ ট্যাব নেভিগেশন
@@ -531,36 +531,31 @@ function listenNotifications() {
     onSnapshot(q, (snap) => {
         const badge = document.getElementById("notif-badge");
         const list = document.getElementById("notif-list");
-        if (snap.empty) return;
+        if (!badge || !list || snap.empty) return;
 
         badge.textContent = snap.size > 9 ? "9+" : snap.size;
         badge.classList.remove("hidden");
         list.innerHTML = "";
         snap.forEach((d) => {
-            const p = document.createElement("p");
-            p.style.padding = "8px 0";
-            p.style.borderBottom = "1px solid var(--border-line)";
-            p.textContent = d.data().message;
-            list.appendChild(p);
+            const n = d.data();
+            const item = document.createElement("div");
+            item.className = "notif-item";
+            item.textContent = n.message || "";
+            list.appendChild(item);
         });
     });
 }
 
-window.toggleNotifications = function () {
-    document.getElementById("notif-dropdown").classList.toggle("hidden");
-    document.getElementById("notif-badge").classList.add("hidden");
+window.toggleNotifDropdown = function () {
+    const dropdown = document.getElementById("notif-dropdown");
+    if (dropdown) dropdown.classList.toggle("hidden");
 };
 
-window.focusSection = function (sectionName) {
-    document.querySelectorAll(".top-tab").forEach(btn => btn.classList.remove("active"));
-    if (sectionName === "feed") {
-        document.getElementById("tab-feed").classList.add("active");
-        window.scrollTo({ top: 0, behavior: "smooth" });
-    } else if (sectionName === "notices") {
-        document.getElementById("tab-notices").classList.add("active");
-        document.getElementById("notice-section").scrollIntoView({ behavior: "smooth" });
-    } else if (sectionName === "chat") {
-        document.getElementById("tab-chat").classList.add("active");
-        document.getElementById("chat-section").scrollIntoView({ behavior: "smooth" });
-    }
+window.switchTopTab = function (tabName) {
+    document.querySelectorAll(".top-tab").forEach((btn) => {
+        btn.classList.toggle("active", btn.dataset.tab === tabName);
+    });
+    document.querySelectorAll(".tab-view").forEach((view) => {
+        view.classList.toggle("hidden", view.id !== `view-${tabName}`);
+    });
 };
