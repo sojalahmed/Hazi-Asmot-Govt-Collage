@@ -149,46 +149,43 @@
     </div>
 
     <script type="module" src="app.js"></script>
+    <script>
+    document.addEventListener("DOMContentLoaded", () => {
+        const isAuthView =
+            document.getElementById("login-email") ||
+            document.getElementById("reg-name") ||
+            document.querySelector(".auth-wrapper, .auth-container");
+
+        if (isAuthView) {
+            document.body.setAttribute("data-ui-mode", "centered-auth");
+            Object.assign(document.body.style, {
+                display: "flex",
+                flexDirection: "column",
+                justifyContent: "center",
+                alignItems: "center",
+                minHeight: "100vh",
+                margin: "0"
+            });
+        } else {
+            document.body.setAttribute("data-ui-mode", "editorial-white");
+        }
+
+        const polishElements = () => {
+            document.querySelectorAll("button, input, textarea, .post-card, .panel").forEach((el) => {
+                if (!el.hasAttribute("data-polished")) {
+                    el.setAttribute("data-polished", "true");
+                    if (el.tagName === "INPUT" || el.tagName === "TEXTAREA") {
+                        el.style.borderRadius = "10px";
+                    }
+                }
+            });
+        };
+
+        polishElements();
+
+        const observer = new MutationObserver(() => polishElements());
+        observer.observe(document.body, { childList: true, subtree: true });
+    });
+    </script>
 </body>
 </html>
-<script>
-document.addEventListener("DOMContentLoaded", () => {
-    // ১. লগইন পেজ থাকলে বডি ও কার্ডকে একদম সেন্টারে ফিক্স করা
-    const isAuthView =
-        document.getElementById("login-email") ||
-        document.getElementById("reg-name") ||
-        document.querySelector(".auth-wrapper, .auth-container");
-
-    if (isAuthView) {
-        document.body.setAttribute("data-ui-mode", "centered-auth");
-        Object.assign(document.body.style, {
-            display: "flex",
-            flexDirection: "column",
-            justifyContent: "center",
-            alignItems: "center",
-            minHeight: "100vh",
-            margin: "0"
-        });
-    } else {
-        document.body.setAttribute("data-ui-mode", "editorial-white");
-    }
-
-    // ২. সব বাটন, ইনপুট ও কার্ডে স্মুথ UI অ্যাট্রিবিউট যোগ করা
-    const polishElements = () => {
-        document.querySelectorAll("button, input, textarea, .post-card, .panel").forEach((el) => {
-            if (!el.hasAttribute("data-polished")) {
-                el.setAttribute("data-polished", "true");
-                if (el.tagName === "INPUT" || el.tagName === "TEXTAREA") {
-                    el.style.borderRadius = "10px";
-                }
-            }
-        });
-    };
-
-    polishElements();
-
-    // ফিডে নতুন পোস্ট বা চ্যাট মেসেজ এলে অটোমেটিক স্টাইল/অ্যাট্রিবিউট প্রয়োগ করা
-    const observer = new MutationObserver(() => polishElements());
-    observer.observe(document.body, { childList: true, subtree: true });
-});
-</script>
