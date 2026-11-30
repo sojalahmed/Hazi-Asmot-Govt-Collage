@@ -17,13 +17,16 @@ import {
     addDoc,
     query,
     orderBy,
+    limit,
     onSnapshot,
     serverTimestamp,
     arrayUnion,
     arrayRemove
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
-// ১. Firebase Config
+/* ============================================================
+   কনফিগ
+   ============================================================ */
 const firebaseConfig = {
     apiKey: "AIzaSyC7ZmmLeKcrYA0p9Mh6zZSBfpATPslkvJE",
     authDomain: "collage-connect-e69ac.firebaseapp.com",
@@ -34,7 +37,8 @@ const firebaseConfig = {
     measurementId: "G-JXSDJCMKST"
 };
 
-// ২. Cloudinary Config (ছবি ও ভিডিও আপলোডের জন্য)
+// Cloudinary (ছবি ও ভিডিও আপলোড)
+// সতর্কতা: Preset নামে স্পেস আছে ("collage media"); আপলোড ফেইল করলে Cloudinary-তে নাম হুবহু মিলিয়ে নিন
 const CLOUDINARY_CLOUD_NAME = "pr9aabcx";
 const CLOUDINARY_UPLOAD_PRESET = "collage media";
 
@@ -42,29 +46,79 @@ const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const db = getFirestore(app);
 
+/* ============================================================
+   স্টেট ও হেল্পার
+   ============================================================ */
 let currentUser = null;
 let currentProfile = null;
 let activeChatRoom = "global";
 let unsubscribeChat = null;
 let currentFeedFilter = "all";
 let allLoadedPosts = [];
+let noticesCache = {};
+let registering = false;
+let feedStarted = false;
+let notifOpen = false;
 
-// স্ক্রিনশট/প্রিন্ট স্ক্রিন সতর্কতা
+const $ = (id) => document.getElementById(id);
+const isMobile = () => window.matchMedia("(max-width: 900px)").matches;
+const isFeedPage = () => !!$("feed-list");
+const isAuthPage = () => !!$("login-box");
+
+const esc = (s) =>
+    String(s ?? "").replace(/[&<>"']/g, (c) => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+    }[c]));
+
+const avatarFor = (name, url) =>
+    url || `https://ui-avatars.com/api/?name=${encodeURIComponent(name || "U")}&background=6366F1&color=fff`;
+
+function fmtTime(ts) {
+    try {
+        const d = ts && ts.toDate ? ts.toDate() : null;
+        if (!d) return "এইমাত্র";
+        return d.toLocaleString("bn-BD", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
+    } catch { return ""; }
+}
+
+const tsMillis = (ts) => (ts && ts.toMillis ? ts.toMillis() : Date.now());
+
+/* ============================================================
+   থিম (লাইট / ডার্ক)
+   ============================================================ */
+function applyTheme(t) {
+    document.documentElement.setAttribute("data-theme", t);
+    const b = $("theme-btn");
+    if (b) b.textContent = t === "dark" ? "☀️" : "🌙";
+}
+(function initTheme() {
+    let t = null;
+    try { t = localStorage.getItem("cc_theme"); } catch {}
+    if (!t) t = window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+    applyTheme(t);
+})();
+window.toggleTheme = function () {
+    const next = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
+    applyTheme(next);
+    try { localStorage.setItem("cc_theme", next); } catch {}
+};
+
+/* ============================================================
+   স্ক্রিনশট সতর্কতা
+   ============================================================ */
 document.addEventListener("keyup", (e) => {
     if (e.key === "PrintScreen") {
         document.body.style.filter = "blur(18px)";
-        alert("নিরাপত্তার কারণে এই ওয়েবসাইটে স্ক্রিনশট নেওয়া নিষিদ্ধ!");
+        alert("নিরাপত্তার কারণে এই ওয়েবসাইটে স্ক্রিনশট নেওয়া নিষিদ্ধ!");
         setTimeout(() => { document.body.style.filter = "none"; }, 2000);
     }
 });
 
-// মিডিয়া আপলোড ফাংশন
+/* ============================================================
+   মিডিয়া আপলোড (Cloudinary)
+   ============================================================ */
 async function uploadMediaToCloud(file) {
     if (!file) return null;
-    if (CLOUDINARY_CLOUD_NAME === "YOUR_CLOUD_NAME") {
-        alert("ছবি বা ভিডিও আপলোড করতে app.js-এ তোমার Cloudinary Cloud Name এবং Preset বসাও!");
-        return null;
-    }
     const formData = new FormData();
     formData.append("file", file);
     formData.append("upload_preset", CLOUDINARY_UPLOAD_PRESET);
@@ -74,21 +128,29 @@ async function uploadMediaToCloud(file) {
         body: formData
     });
     const data = await res.json();
+    if (!res.ok || !data.secure_url) {
+        throw new Error((data.error && data.error.message) || "আপলোড ব্যর্থ হয়েছে");
+    }
     return { url: data.secure_url, type: data.resource_type };
 }
 
-// অ্যাকাউন্ট তৈরি ও লগইন
+/* ============================================================
+   অথ: রেজিস্ট্রেশন, লগইন, লগআউট
+   ============================================================ */
 window.registerUser = async function () {
-    const name = document.getElementById("reg-name").value.trim();
-    const username = document.getElementById("reg-username").value.trim().toLowerCase();
-    const email = document.getElementById("reg-email").value.trim();
-    const password = document.getElementById("reg-password").value;
+    const name = $("reg-name").value.trim();
+    const username = $("reg-username").value.trim().toLowerCase();
+    const email = $("reg-email").value.trim();
+    const password = $("reg-password").value;
 
     if (!name || !username || !email || password.length < 6) {
-        alert("সব ঘর পূরণ করুন এবং পাসওয়ার্ড অন্তত ৬ অক্ষরের দিন।");
+        alert("সব ঘর পূরণ করুন এবং পাসওয়ার্ড অন্তত ৬ অক্ষরের দিন।");
         return;
     }
 
+    const btn = $("reg-btn");
+    if (btn) btn.disabled = true;
+    registering = true;
     try {
         const cred = await createUserWithEmailAndPassword(auth, email, password);
         await setDoc(doc(db, "users", cred.user.uid), {
@@ -97,24 +159,31 @@ window.registerUser = async function () {
             username,
             email,
             bio: "কলেজ শিক্ষার্থী",
-            avatar: `https://ui-avatars.com/api/?name=${encodeURIComponent(name)}&background=18181B&color=fff`,
+            avatar: avatarFor(name),
             role: "student",
             createdAt: serverTimestamp()
         });
         window.location.href = "feed.html";
     } catch (err) {
-        alert("রেজিস্ট্রেশন ব্যর্থ হয়েছে: " + err.message);
+        registering = false;
+        if (btn) btn.disabled = false;
+        alert("রেজিস্ট্রেশন ব্যর্থ হয়েছে: " + err.message);
     }
 };
 
 window.loginUser = async function () {
-    const email = document.getElementById("login-email").value.trim();
-    const password = document.getElementById("login-password").value;
+    const email = $("login-email").value.trim();
+    const password = $("login-password").value;
+    if (!email || !password) { alert("ইমেইল ও পাসওয়ার্ড দিন।"); return; }
+
+    const btn = $("login-btn");
+    if (btn) btn.disabled = true;
     try {
         await signInWithEmailAndPassword(auth, email, password);
         window.location.href = "feed.html";
     } catch (err) {
-        alert("ইমেইল বা পাসওয়ার্ড ভুল হয়েছে।");
+        if (btn) btn.disabled = false;
+        alert("ইমেইল বা পাসওয়ার্ড ভুল হয়েছে।");
     }
 };
 
@@ -123,96 +192,133 @@ window.logoutUser = async function () {
     window.location.href = "index.html";
 };
 
-// অথেনটিকেশন চেক
+// Enter চাপলে লগইন/রেজিস্টার
+["login-email", "login-password"].forEach((id) => {
+    const el = $(id);
+    if (el) el.addEventListener("keydown", (e) => { if (e.key === "Enter") window.loginUser(); });
+});
+["reg-name", "reg-username", "reg-email", "reg-password"].forEach((id) => {
+    const el = $(id);
+    if (el) el.addEventListener("keydown", (e) => { if (e.key === "Enter") window.registerUser(); });
+});
+
+/* ============================================================
+   অথেনটিকেশন চেক
+   ============================================================ */
 onAuthStateChanged(auth, async (user) => {
-    const isFeed = window.location.pathname.endsWith("feed.html");
     if (user) {
         currentUser = user;
-        const snap = await getDoc(doc(db, "users", user.uid));
-        currentProfile = snap.exists() ? snap.data() : { uid: user.uid, name: user.email, role: "student" };
 
-        if (isFeed) {
-            renderSidebarProfile();
-            if (currentProfile.role === "owner") {
-                const adminPanel = document.getElementById("admin-notice-panel");
-                if (adminPanel) adminPanel.classList.remove("hidden");
-            }
-            listenNotices();
-            listenPosts();
-            listenMembers();
-            listenNotifications();
-            switchChatTarget("global", "কমিউনিটি গ্রুপ চ্যাট");
+        // লগইন পেজে থাকলে ফিডে পাঠাও (রেজিস্ট্রেশন চলাকালীন নয়)
+        if (isAuthPage()) {
+            if (!registering) window.location.replace("feed.html");
+            return;
         }
-    } else if (isFeed) {
-        window.location.href = "index.html";
+        if (!isFeedPage() || feedStarted) return;
+        feedStarted = true;
+
+        try {
+            const ref = doc(db, "users", user.uid);
+            const snap = await getDoc(ref);
+            if (snap.exists()) {
+                currentProfile = snap.data();
+            } else {
+                const base = (user.email || "member").split("@")[0];
+                currentProfile = {
+                    uid: user.uid,
+                    name: base,
+                    username: base.toLowerCase(),
+                    email: user.email || "",
+                    bio: "কলেজ শিক্ষার্থী",
+                    avatar: avatarFor(base),
+                    role: "student",
+                    createdAt: serverTimestamp()
+                };
+                await setDoc(ref, currentProfile);
+            }
+        } catch (err) {
+            console.error("Profile load error:", err);
+            currentProfile = { uid: user.uid, name: user.email || "User", role: "student" };
+        }
+
+        renderSidebarProfile();
+        if (currentProfile.role === "owner") {
+            const p = $("admin-notice-panel");
+            if (p) p.classList.remove("hidden");
+        }
+        listenNotices();
+        listenPosts();
+        listenMembers();
+        listenNotifications();
+        switchChatTarget("global", "কমিউনিটি গ্রুপ চ্যাট");
+    } else if (isFeedPage()) {
+        window.location.replace("index.html");
     }
 });
 
 function renderSidebarProfile() {
-    const nameEl = document.getElementById("sidebar-name");
-    const userEl = document.getElementById("sidebar-username");
-    const roleEl = document.getElementById("sidebar-role-badge");
-    const bioEl = document.getElementById("sidebar-bio");
-    const avatarEl = document.getElementById("sidebar-avatar");
-
-    if (nameEl) nameEl.textContent = currentProfile.name || "User";
-    if (userEl) userEl.textContent = "@" + (currentProfile.username || "member");
-    if (roleEl) roleEl.textContent = currentProfile.role || "student";
-    if (bioEl) bioEl.textContent = currentProfile.bio || "";
-    if (avatarEl && currentProfile.avatar) {
-        avatarEl.src = currentProfile.avatar;
-    }
+    const p = currentProfile || {};
+    if ($("sidebar-name")) $("sidebar-name").textContent = p.name || "User";
+    if ($("sidebar-username")) $("sidebar-username").textContent = "@" + (p.username || "member");
+    if ($("sidebar-role-badge")) $("sidebar-role-badge").textContent = p.role || "student";
+    if ($("sidebar-bio")) $("sidebar-bio").textContent = p.bio || "";
+    if ($("sidebar-avatar")) $("sidebar-avatar").src = avatarFor(p.name, p.avatar);
 }
 
-// প্রোফাইল এডিট
+/* ============================================================
+   প্রোফাইল এডিট
+   ============================================================ */
 window.toggleProfileModal = function () {
-    const modal = document.getElementById("profile-modal");
+    const modal = $("profile-modal");
     if (!modal) return;
     modal.classList.toggle("hidden");
-    const editName = document.getElementById("edit-name");
-    const editBio = document.getElementById("edit-bio");
-    if (editName) editName.value = currentProfile.name || "";
-    if (editBio) editBio.value = currentProfile.bio || "";
+    if ($("edit-name")) $("edit-name").value = (currentProfile && currentProfile.name) || "";
+    if ($("edit-bio")) $("edit-bio").value = (currentProfile && currentProfile.bio) || "";
 };
 
 window.saveProfileChanges = async function () {
-    const newName = document.getElementById("edit-name").value.trim();
-    const newBio = document.getElementById("edit-bio").value.trim();
-    const file = document.getElementById("edit-avatar-file").files[0];
+    const newName = $("edit-name").value.trim();
+    const newBio = $("edit-bio").value.trim();
+    const fileInput = $("edit-avatar-file");
+    const file = fileInput && fileInput.files[0];
+    const btn = $("save-profile-btn");
 
-    const updates = {};
-    if (newName) updates.name = newName;
-    if (newBio) updates.bio = newBio;
-
-    if (file) {
-        const uploaded = await uploadMediaToCloud(file);
-        if (uploaded) updates.avatar = uploaded.url;
+    if (btn) btn.disabled = true;
+    try {
+        const updates = {};
+        if (newName) updates.name = newName;
+        if (newBio) updates.bio = newBio;
+        if (file) {
+            const uploaded = await uploadMediaToCloud(file);
+            if (uploaded) updates.avatar = uploaded.url;
+        }
+        await updateDoc(doc(db, "users", currentUser.uid), updates);
+        currentProfile = { ...currentProfile, ...updates };
+        renderSidebarProfile();
+        if (fileInput) fileInput.value = "";
+        window.toggleProfileModal();
+        alert("প্রোফাইল আপডেট হয়েছে!");
+    } catch (err) {
+        console.error("Profile update error:", err);
+        alert("প্রোফাইল আপডেট করা যায়নি: " + err.message);
+    } finally {
+        if (btn) btn.disabled = false;
     }
-
-    await updateDoc(doc(db, "users", currentUser.uid), updates);
-    currentProfile = { ...currentProfile, ...updates };
-    renderSidebarProfile();
-    toggleProfileModal();
-    alert("প্রোফাইল আপডেট হয়েছে!");
 };
 
-// অফিসিয়াল নোটিশ বোর্ড (শুধুমাত্র Owner প্রকাশ, এডিট ও ডিলিট করতে পারবে)
+/* ============================================================
+   নোটিশ বোর্ড (শুধু Owner)
+   ============================================================ */
 window.publishNotice = async function () {
-    if (!currentUser) {
-        alert("আগে লগইন করুন।");
-        return;
-    }
+    if (!currentUser) { alert("আগে লগইন করুন।"); return; }
     if (!currentProfile || currentProfile.role !== "owner") {
-        alert("শুধুমাত্র Owner অ্যাকাউন্ট থেকেই অফিসিয়াল নোটিশ প্রকাশ করা যাবে।");
+        alert("শুধুমাত্র Owner অ্যাকাউন্ট থেকেই অফিসিয়াল নোটিশ প্রকাশ করা যাবে।");
         return;
     }
-    const input = document.getElementById("notice-input");
+    const input = $("notice-input");
     if (!input) return;
     const text = input.value.trim();
-    if (!text) {
-        alert("আগে নোটিশের লেখা লিখুন।");
-        return;
-    }
+    if (!text) { alert("আগে নোটিশের লেখা লিখুন।"); return; }
 
     try {
         await addDoc(collection(db, "notices"), {
@@ -220,142 +326,164 @@ window.publishNotice = async function () {
             author: currentProfile.name || currentUser.email || "Owner",
             createdAt: serverTimestamp()
         });
-        try {
-            await pushNotification(`নতুন নোটিশ: ${text.slice(0, 40)}`);
-        } catch (notifErr) {
-            console.warn("Notification push warning:", notifErr);
-        }
+        try { await pushNotification(`নতুন নোটিশ: ${text.slice(0, 40)}`); }
+        catch (e) { console.warn("Notification push warning:", e); }
         input.value = "";
-        alert("নোটিশ সফলভাবে প্রকাশ হয়েছে!");
+        alert("নোটিশ সফলভাবে প্রকাশ হয়েছে!");
     } catch (err) {
         console.error("Publish notice error:", err);
-        alert("নোটিশ প্রকাশ করা যায়নি: " + err.message);
+        alert("নোটিশ প্রকাশ করা যায়নি: " + err.message);
     }
 };
 
-window.editNotice = async function (id, oldText) {
+window.editNotice = async function (id) {
     if (!currentProfile || currentProfile.role !== "owner") return;
-    const updated = prompt("নোটিশটি এডিট করুন:", oldText);
+    const old = noticesCache[id] || "";
+    const updated = prompt("নোটিশটি এডিট করুন:", old);
     if (updated && updated.trim()) {
-        await updateDoc(doc(db, "notices", id), { text: updated.trim() });
+        try { await updateDoc(doc(db, "notices", id), { text: updated.trim() }); }
+        catch (err) { alert("এডিট করা যায়নি: " + err.message); }
     }
 };
 
 window.deleteNotice = async function (id) {
     if (!currentProfile || currentProfile.role !== "owner") return;
     if (confirm("নোটিশটি মুছে ফেলবেন?")) {
-        await deleteDoc(doc(db, "notices", id));
+        try { await deleteDoc(doc(db, "notices", id)); }
+        catch (err) { alert("ডিলিট করা যায়নি: " + err.message); }
     }
 };
 
 function listenNotices() {
-    const q = query(collection(db, "notices"), orderBy("createdAt", "desc"));
+    const q = query(collection(db, "notices"), orderBy("createdAt", "desc"), limit(30));
     onSnapshot(q, (snap) => {
-        const list = document.getElementById("notice-list");
+        const list = $("notice-list");
         if (!list) return;
+        noticesCache = {};
         if (snap.empty) {
-            list.innerHTML = `<p style="font-size:13px; color:var(--text-muted);">এখনো কোনো নোটিশ দেওয়া হয়নি।</p>`;
+            list.innerHTML = `<div class="empty-state">এখনো কোনো নোটিশ দেওয়া হয়নি।</div>`;
             return;
         }
         list.innerHTML = "";
         const isOwner = currentProfile && currentProfile.role === "owner";
         snap.forEach((d) => {
             const data = d.data();
+            noticesCache[d.id] = data.text || "";
             const row = document.createElement("div");
             row.className = "notice-row";
             row.innerHTML = `
                 <div>
-                    <div style="font-size:14px; font-weight:600; color:var(--text-dark);">${data.text}</div>
-                    <div style="font-size:11.5px; color:var(--text-muted); margin-top:2px;">প্রকাশক: ${data.author}</div>
+                    <div class="notice-text">${esc(data.text)}</div>
+                    <div class="notice-meta">প্রকাশক: ${esc(data.author)} • ${fmtTime(data.createdAt)}</div>
                 </div>
                 ${isOwner ? `
-                <div style="display:flex; gap:6px; flex-shrink:0;">
-                    <button class="btn-sub" style="padding:4px 9px; font-size:11.5px;" onclick="editNotice('${d.id}', '${data.text.replace(/'/g, "\\'")}')">এডিট</button>
-                    <button class="btn-sub" style="padding:4px 9px; font-size:11.5px; color:var(--danger-text);" onclick="deleteNotice('${d.id}')">ডিলিট</button>
+                <div class="notice-actions">
+                    <button class="btn-sub small" onclick="editNotice('${d.id}')">এডিট</button>
+                    <button class="btn-sub small btn-danger" onclick="deleteNotice('${d.id}')">ডিলিট</button>
                 </div>` : ""}
             `;
             list.appendChild(row);
         });
+    }, (err) => {
+        console.error("Notice listener error:", err);
+        const list = $("notice-list");
+        if (list) list.innerHTML = `<div class="empty-state">নোটিশ লোড করা যায়নি (Firestore Rules চেক করুন)।</div>`;
     });
 }
 
-// পোস্ট তৈরি ও ফিল্টারিং
+/* ============================================================
+   পোস্ট
+   ============================================================ */
 window.previewMediaName = function () {
-    const file = document.getElementById("post-media-file").files[0];
-    document.getElementById("selected-media-name").textContent = file ? file.name : "";
+    const f = $("post-media-file").files[0];
+    $("selected-media-name").textContent = f ? f.name : "";
 };
 
 window.createPost = async function () {
-    const text = document.getElementById("post-text").value.trim();
-    const file = document.getElementById("post-media-file").files[0];
+    const textEl = $("post-text");
+    const fileEl = $("post-media-file");
+    const text = textEl.value.trim();
+    const file = fileEl.files[0];
     if (!text && !file) return;
 
-    const btn = document.getElementById("post-submit-btn");
+    const btn = $("post-submit-btn");
     btn.disabled = true;
     btn.textContent = "পোস্ট হচ্ছে...";
 
-    let media = null;
-    if (file) {
-        media = await uploadMediaToCloud(file);
+    try {
+        let media = null;
+        if (file) media = await uploadMediaToCloud(file);
+
+        await addDoc(collection(db, "posts"), {
+            content: text,
+            mediaUrl: media ? media.url : null,
+            mediaType: media ? media.type : null,
+            authorId: currentUser.uid,
+            authorName: currentProfile.name,
+            authorAvatar: currentProfile.avatar || "",
+            likes: [],
+            comments: [],
+            createdAt: serverTimestamp()
+        });
+
+        try { await pushNotification(`${currentProfile.name} নতুন একটি পোস্ট করেছেন।`); }
+        catch (e) { console.warn("Notification push warning:", e); }
+
+        textEl.value = "";
+        fileEl.value = "";
+        $("selected-media-name").textContent = "";
+    } catch (err) {
+        console.error("Create post error:", err);
+        alert("পোস্ট করা যায়নি: " + err.message);
+    } finally {
+        btn.disabled = false;
+        btn.textContent = "পোস্ট করুন";
     }
-
-    await addDoc(collection(db, "posts"), {
-        content: text,
-        mediaUrl: media ? media.url : null,
-        mediaType: media ? media.type : null,
-        authorId: currentUser.uid,
-        authorName: currentProfile.name,
-        authorAvatar: currentProfile.avatar || "",
-        likes: [],
-        comments: [],
-        createdAt: serverTimestamp()
-    });
-
-    await pushNotification(`${currentProfile.name} নতুন একটি পোস্ট করেছেন।`);
-
-    document.getElementById("post-text").value = "";
-    document.getElementById("post-media-file").value = "";
-    document.getElementById("selected-media-name").textContent = "";
-    btn.disabled = false;
-    btn.textContent = "পোস্ট করুন";
 };
 
 window.setFeedFilter = function (mode) {
     currentFeedFilter = mode;
-    const chipAll = document.getElementById("chip-all");
-    const chipMedia = document.getElementById("chip-media");
-    const sideAll = document.getElementById("side-all");
-    const sideMedia = document.getElementById("side-media");
-
-    if (chipAll) chipAll.classList.toggle("active", mode === "all");
-    if (chipMedia) chipMedia.classList.toggle("active", mode === "media");
-    if (sideAll) sideAll.classList.toggle("active", mode === "all");
-    if (sideMedia) sideMedia.classList.toggle("active", mode === "media");
+    [["chip-all", "all"], ["chip-media", "media"], ["side-all", "all"], ["side-media", "media"]].forEach(([id, m]) => {
+        const el = $(id);
+        if (el) el.classList.toggle("active", mode === m);
+    });
     renderPostsFeed();
+    if (isMobile()) window.focusSection("feed");
 };
 
 function listenPosts() {
-    const q = query(collection(db, "posts"), orderBy("createdAt", "desc"));
+    const q = query(collection(db, "posts"), orderBy("createdAt", "desc"), limit(100));
     onSnapshot(q, (snap) => {
         allLoadedPosts = [];
-        snap.forEach((docSnap) => {
-            allLoadedPosts.push({ id: docSnap.id, ...docSnap.data() });
-        });
+        snap.forEach((d) => allLoadedPosts.push({ id: d.id, ...d.data() }));
         renderPostsFeed();
+    }, (err) => {
+        console.error("Posts listener error:", err);
+        const feed = $("feed-list");
+        if (feed) feed.innerHTML = `<div class="panel"><div class="empty-state">পোস্ট লোড করা যায়নি (Firestore Rules চেক করুন)।</div></div>`;
     });
 }
 
 function renderPostsFeed() {
-    const feed = document.getElementById("feed-list");
+    const feed = $("feed-list");
     if (!feed) return;
+
+    // কমেন্ট ড্রাফট সংরক্ষণ (রি-রেন্ডারে লেখা হারিয়ে যাওয়া ঠেকাতে)
+    const drafts = {};
+    let focusedId = null;
+    feed.querySelectorAll(".comment-input").forEach((i) => {
+        if (i.value) drafts[i.id] = i.value;
+        if (document.activeElement === i) focusedId = i.id;
+    });
+
     feed.innerHTML = "";
 
     const filtered = currentFeedFilter === "media"
-        ? allLoadedPosts.filter(p => Boolean(p.mediaUrl))
+        ? allLoadedPosts.filter((p) => Boolean(p.mediaUrl))
         : allLoadedPosts;
 
     if (filtered.length === 0) {
-        feed.innerHTML = `<div class="panel" style="text-align:center; color:var(--text-muted); font-size:13.5px;">দেখানোর মতো কোনো পোস্ট নেই।</div>`;
+        feed.innerHTML = `<div class="panel"><div class="empty-state">দেখানোর মতো কোনো পোস্ট নেই।</div></div>`;
         return;
     }
 
@@ -368,12 +496,12 @@ function renderPostsFeed() {
         let mediaHTML = "";
         if (p.mediaUrl) {
             mediaHTML = p.mediaType === "video"
-                ? `<video src="${p.mediaUrl}" controls class="post-media-box"></video>`
-                : `<img src="${p.mediaUrl}" class="post-media-box" alt="Post media">`;
+                ? `<video src="${esc(p.mediaUrl)}" controls playsinline preload="metadata" class="post-media-box"></video>`
+                : `<img src="${esc(p.mediaUrl)}" class="post-media-box" alt="Post media" loading="lazy">`;
         }
 
-        const commentsHTML = comments.map(c =>
-            `<div class="comment-bubble"><strong>${c.user}:</strong> ${c.text}</div>`
+        const commentsHTML = comments.map((c) =>
+            `<div class="comment-bubble"><strong>${esc(c.user)}:</strong> ${esc(c.text)}</div>`
         ).join("");
 
         const card = document.createElement("article");
@@ -381,138 +509,189 @@ function renderPostsFeed() {
         card.innerHTML = `
             <div class="post-top">
                 <div class="post-author-box">
-                    <img class="avatar-sm" src="${p.authorAvatar || 'https://ui-avatars.com/api/?name=' + encodeURIComponent(p.authorName)}" alt="">
+                    <img class="avatar-sm" src="${esc(avatarFor(p.authorName, p.authorAvatar))}" alt="">
                     <div>
-                        <div style="font-size:14.5px; font-weight:700;">${p.authorName}</div>
-                        <div style="font-size:11.5px; color:var(--text-muted);">কলেজ কমিউনিটি</div>
+                        <div class="post-name">${esc(p.authorName)}</div>
+                        <div class="post-meta">${fmtTime(p.createdAt)}</div>
                     </div>
                 </div>
-                ${canDelete ? `<button class="btn-sub" style="padding:4px 9px; font-size:11.5px; color:var(--danger-text);" onclick="deletePost('${p.id}')">ডিলিট</button>` : ""}
+                ${canDelete ? `<button class="btn-sub small btn-danger" onclick="deletePost('${p.id}')">ডিলিট</button>` : ""}
             </div>
-            <p style="font-size:14.5px; line-height:1.55; color:var(--text-body); white-space:pre-line;">${p.content || ""}</p>
+            ${p.content ? `<p class="post-content">${esc(p.content)}</p>` : ""}
             ${mediaHTML}
             <div class="post-stats-bar">
                 <span>${likes.length} লাইক</span>
                 <span>${comments.length} কমেন্ট</span>
             </div>
             <div class="post-action-row">
-                <button class="post-action-btn ${isLiked ? 'active-like' : ''}" onclick="toggleLike('${p.id}', ${isLiked})">
-                    ${isLiked ? 'লাইক দিয়েছেন' : 'লাইক'}
+                <button class="post-action-btn ${isLiked ? "active-like" : ""}" onclick="toggleLike('${p.id}', ${isLiked ? "true" : "false"})">
+                    ${isLiked ? "❤️ লাইক দিয়েছেন" : "🤍 লাইক"}
                 </button>
-                <button class="post-action-btn" onclick="document.getElementById('c-input-${p.id}').focus()">
-                    কমেন্ট
-                </button>
+                <button class="post-action-btn" onclick="document.getElementById('c-input-${p.id}').focus()">💬 কমেন্ট</button>
             </div>
             <div class="comments-wrap">
                 ${commentsHTML}
-                <div style="display:flex; gap:8px; margin-top:6px;">
-                    <input type="text" id="c-input-${p.id}" style="margin-bottom:0; padding:8px 11px;" placeholder="কমেন্ট লিখুন..." onkeypress="if(event.key==='Enter') addComment('${p.id}')">
+                <div class="comment-form">
+                    <input type="text" class="comment-input" id="c-input-${p.id}" placeholder="কমেন্ট লিখুন..." onkeydown="if(event.key==='Enter') addComment('${p.id}')">
                     <button class="btn-sub" onclick="addComment('${p.id}')">পাঠান</button>
                 </div>
             </div>
         `;
         feed.appendChild(card);
     });
+
+    // ড্রাফট ফিরিয়ে আনা
+    Object.keys(drafts).forEach((id) => {
+        const el = $(id);
+        if (el) el.value = drafts[id];
+    });
+    if (focusedId && $(focusedId)) $(focusedId).focus();
 }
 
 window.toggleLike = async function (postId, isLiked) {
     if (!currentUser) return;
-    await updateDoc(doc(db, "posts", postId), {
-        likes: isLiked ? arrayRemove(currentUser.uid) : arrayUnion(currentUser.uid)
-    });
+    try {
+        await updateDoc(doc(db, "posts", postId), {
+            likes: isLiked ? arrayRemove(currentUser.uid) : arrayUnion(currentUser.uid)
+        });
+    } catch (err) { console.error("Like error:", err); }
 };
 
 window.addComment = async function (postId) {
     if (!currentUser) return;
-    const input = document.getElementById(`c-input-${postId}`);
+    const input = $(`c-input-${postId}`);
+    if (!input) return;
     const text = input.value.trim();
     if (!text) return;
-
-    await updateDoc(doc(db, "posts", postId), {
-        comments: arrayUnion({ user: currentProfile.name, text })
-    });
     input.value = "";
+    try {
+        await updateDoc(doc(db, "posts", postId), {
+            // t যোগ করায় একই কমেন্ট দ্বিতীয়বার দিলেও arrayUnion বাদ দেবে না
+            comments: arrayUnion({ user: currentProfile.name, text, t: Date.now() })
+        });
+    } catch (err) {
+        console.error("Comment error:", err);
+        alert("কমেন্ট করা যায়নি: " + err.message);
+    }
 };
 
 window.deletePost = async function (postId) {
     if (confirm("পোস্টটি ডিলিট করতে চান?")) {
-        await deleteDoc(doc(db, "posts", postId));
+        try { await deleteDoc(doc(db, "posts", postId)); }
+        catch (err) { alert("ডিলিট করা যায়নি: " + err.message); }
     }
 };
 
-// মেম্বার লিস্ট ও রিয়েলটাইম চ্যাট
+/* ============================================================
+   মেম্বার লিস্ট
+   ============================================================ */
 function listenMembers() {
     onSnapshot(collection(db, "users"), (snap) => {
-        const list = document.getElementById("members-list");
+        const list = $("members-list");
         if (!list || !currentUser) return;
         list.innerHTML = "";
-        snap.forEach((d) => {
-            const u = d.data();
-            if (u.uid === currentUser.uid) return;
+
+        const users = [];
+        snap.forEach((d) => users.push(d.data()));
+        users.sort((a, b) => String(a.name || "").localeCompare(String(b.name || "")));
+
+        let count = 0;
+        users.forEach((u) => {
+            if (!u.uid || u.uid === currentUser.uid) return;
+            count++;
             const roomId = [currentUser.uid, u.uid].sort().join("_");
             const item = document.createElement("div");
-            item.className = "member-item";
-            item.onclick = () => switchChatTarget(roomId, u.name);
+            item.className = "member-item" + (roomId === activeChatRoom ? " selected" : "");
+            item.dataset.room = roomId;
+            item.addEventListener("click", () => switchChatTarget(roomId, u.name));
             item.innerHTML = `
-                <div style="display:flex; align-items:center; gap:9px;">
-                    <img class="avatar-sm" src="${u.avatar || 'https://ui-avatars.com/api/?name=' + encodeURIComponent(u.name)}" alt="">
+                <div class="member-info">
+                    <img class="avatar-sm" src="${esc(avatarFor(u.name, u.avatar))}" alt="">
                     <div>
-                        <div style="font-size:13.5px; font-weight:600;">${u.name}</div>
-                        <div style="font-size:11px; color:var(--text-muted);">@${u.username || 'member'}</div>
+                        <div class="member-name">${esc(u.name)}</div>
+                        <div class="member-user">@${esc(u.username || "member")}</div>
                     </div>
                 </div>
-                <span class="online-dot" title="সক্রিয়"></span>
+                <span class="online-dot"></span>
             `;
             list.appendChild(item);
         });
+
+        if (count === 0) list.innerHTML = `<div class="empty-state">আর কোনো সদস্য নেই।</div>`;
+    }, (err) => {
+        console.error("Members listener error:", err);
+        const list = $("members-list");
+        if (list) list.innerHTML = `<div class="empty-state">সদস্য তালিকা লোড করা যায়নি (Firestore Rules চেক করুন)।</div>`;
     });
 }
 
+/* ============================================================
+   রিয়েলটাইম চ্যাট
+   ============================================================ */
 window.switchChatTarget = function (roomId, title) {
     if (!roomId || !currentUser) return;
 
     activeChatRoom = roomId;
-    const headerTitle = document.getElementById("chat-header-title");
-    if (headerTitle) headerTitle.textContent = title || "চ্যাট";
+    if ($("chat-header-title")) $("chat-header-title").textContent = title || "চ্যাট";
 
-    if (unsubscribeChat) {
-        unsubscribeChat();
-        unsubscribeChat = null;
-    }
+    document.querySelectorAll(".member-item").forEach((el) => {
+        el.classList.toggle("selected", el.dataset.room === roomId);
+    });
 
+    if (unsubscribeChat) { unsubscribeChat(); unsubscribeChat = null; }
+
+    const win = $("chat-messages");
+    if (win) win.innerHTML = `<div class="empty-state">মেসেজ লোড হচ্ছে...</div>`;
+
+    // সর্বশেষ ১৫০টি মেসেজ
     const q = query(
-        collection(db, "chats", activeChatRoom, "messages"),
-        orderBy("createdAt", "asc")
+        collection(db, "chats", roomId, "messages"),
+        orderBy("createdAt", "desc"),
+        limit(150)
     );
 
     unsubscribeChat = onSnapshot(q, (snap) => {
-        const win = document.getElementById("chat-messages");
-        if (!win) return;
+        // দ্রুত রুম বদলালে পুরনো রুমের ডাটা যেন না আসে
+        if (roomId !== activeChatRoom) return;
+        const box = $("chat-messages");
+        if (!box) return;
 
-        win.innerHTML = "";
-        snap.forEach((d) => {
-            const m = d.data();
+        const msgs = [];
+        snap.forEach((d) => msgs.push(d.data()));
+        msgs.reverse();
+
+        box.innerHTML = "";
+        if (msgs.length === 0) {
+            box.innerHTML = `<div class="empty-state">এখনো কোনো মেসেজ নেই। প্রথম মেসেজ আপনিই পাঠান!</div>`;
+            return;
+        }
+
+        msgs.forEach((m) => {
             const isMine = m.senderId === currentUser.uid;
-            const senderLabel = m.senderName || "সদস্য";
-            const msgText = m.text ?? m.message ?? "";
-
+            const text = m.text ?? m.message ?? "";
             const div = document.createElement("div");
             div.className = `bubble ${isMine ? "mine" : "theirs"}`;
             div.innerHTML = `
-                ${!isMine ? `<div style="font-size:10.5px; color:var(--text-muted); margin-bottom:2px;">${senderLabel}</div>` : ""}
-                <div>${msgText}</div>
+                ${!isMine ? `<div class="bubble-name">${esc(m.senderName || "সদস্য")}</div>` : ""}
+                <div>${esc(text)}</div>
+                <div class="bubble-time">${fmtTime(m.createdAt)}</div>
             `;
-            win.appendChild(div);
+            box.appendChild(div);
         });
-
-        win.scrollTop = win.scrollHeight;
+        box.scrollTop = box.scrollHeight;
     }, (err) => {
         console.error("Chat listener error:", err);
+        const box = $("chat-messages");
+        if (box) {
+            box.innerHTML = `<div class="chat-error">⚠️ চ্যাট লোড করা যায়নি।<br>
+                Firebase Console → Firestore → Rules এ chats এর পড়ার অনুমতি দিন।<br>
+                <small>${esc(err.code || err.message)}</small></div>`;
+        }
     });
 };
 
 window.sendMessage = async function () {
-    const input = document.getElementById("chat-input");
+    const input = $("chat-input");
     if (!input || !currentUser) return;
 
     const text = input.value.trim();
@@ -525,6 +704,7 @@ window.sendMessage = async function () {
         "সদস্য";
 
     input.value = "";
+    input.focus();
 
     try {
         await addDoc(collection(db, "chats", activeChatRoom, "messages"), {
@@ -535,71 +715,117 @@ window.sendMessage = async function () {
         });
     } catch (err) {
         console.error("Send message error:", err);
-        alert("মেসেজ পাঠানো যায়নি: " + err.message);
+        input.value = text;
+        alert("মেসেজ পাঠানো যায়নি: " + err.message);
     }
 };
 
-// নোটিফিকেশন, ট্যাব ও সেকশন নেভিগেশন
+/* ============================================================
+   নোটিফিকেশন
+   ============================================================ */
 async function pushNotification(message) {
     await addDoc(collection(db, "notifications"), {
         message,
+        authorId: currentUser ? currentUser.uid : null,
         createdAt: serverTimestamp()
     });
 }
 
-function listenNotifications() {
-    const q = query(collection(db, "notifications"), orderBy("createdAt", "desc"));
-    onSnapshot(q, (snap) => {
-        const badge = document.getElementById("notif-badge");
-        const list = document.getElementById("notif-list");
-        if (!badge || !list || snap.empty) return;
+const seenKey = () => "cc_notif_seen_" + (currentUser ? currentUser.uid : "x");
+function getLastSeen() {
+    try { return Number(localStorage.getItem(seenKey()) || 0); } catch { return 0; }
+}
+function setLastSeen() {
+    try { localStorage.setItem(seenKey(), String(Date.now())); } catch {}
+}
 
-        badge.textContent = snap.size > 9 ? "9+" : snap.size;
-        badge.classList.remove("hidden");
+function listenNotifications() {
+    const q = query(collection(db, "notifications"), orderBy("createdAt", "desc"), limit(30));
+    onSnapshot(q, (snap) => {
+        const badge = $("notif-badge");
+        const list = $("notif-list");
+        if (!badge || !list) return;
+
         list.innerHTML = "";
+        let unseen = 0;
+        const lastSeen = getLastSeen();
+
+        if (snap.empty) {
+            list.innerHTML = `<div class="empty-state">কোনো নোটিফিকেশন নেই।</div>`;
+        }
+
         snap.forEach((d) => {
             const n = d.data();
+            if (n.authorId !== currentUser.uid && tsMillis(n.createdAt) > lastSeen) unseen++;
             const item = document.createElement("div");
             item.className = "notif-item";
-            item.textContent = n.message || "";
+            item.innerHTML = `<div>${esc(n.message)}</div><div class="notif-time">${fmtTime(n.createdAt)}</div>`;
             list.appendChild(item);
         });
-    });
+
+        if (notifOpen) { setLastSeen(); unseen = 0; }
+
+        if (unseen > 0) {
+            badge.textContent = unseen > 9 ? "9+" : unseen;
+            badge.classList.remove("hidden");
+        } else {
+            badge.classList.add("hidden");
+        }
+    }, (err) => console.error("Notifications listener error:", err));
 }
 
 window.toggleNotifications = function () {
-    const dropdown = document.getElementById("notif-dropdown");
-    if (dropdown) dropdown.classList.toggle("hidden");
-};
-
-window.toggleNotifDropdown = window.toggleNotifications;
-
-window.focusSection = function (sectionName) {
-    document.querySelectorAll(".top-tab").forEach((btn) => {
-        btn.classList.remove("active");
-    });
-
-    const activeBtn = document.getElementById(`tab-${sectionName}`);
-    if (activeBtn) activeBtn.classList.add("active");
-
-    if (sectionName === "chat") {
-        const chatSec = document.getElementById("chat-section");
-        if (chatSec) {
-            chatSec.scrollIntoView({ behavior: "smooth", block: "center" });
-        }
-        const chatInput = document.getElementById("chat-input");
-        if (chatInput) chatInput.focus();
-    } else if (sectionName === "notices") {
-        const noticeSec = document.getElementById("notice-section");
-        if (noticeSec) {
-            noticeSec.scrollIntoView({ behavior: "smooth", block: "start" });
-        }
-    } else if (sectionName === "feed") {
-        const feedSec = document.getElementById("middle-feed-column");
-        if (feedSec) {
-            feedSec.scrollIntoView({ behavior: "smooth", block: "start" });
-        }
+    const dd = $("notif-dropdown");
+    if (!dd) return;
+    dd.classList.toggle("hidden");
+    notifOpen = !dd.classList.contains("hidden");
+    if (notifOpen) {
+        setLastSeen();
+        const badge = $("notif-badge");
+        if (badge) badge.classList.add("hidden");
     }
 };
+window.toggleNotifDropdown = window.toggleNotifications;
 
+// বাইরে ক্লিক করলে নোটিফিকেশন বন্ধ
+document.addEventListener("click", (e) => {
+    const dd = $("notif-dropdown");
+    if (!dd || dd.classList.contains("hidden")) return;
+    if (dd.contains(e.target) || e.target.closest(".icon-btn")) return;
+    dd.classList.add("hidden");
+    notifOpen = false;
+});
+
+/* ============================================================
+   সেকশন নেভিগেশন (ডেস্কটপে স্ক্রল, মোবাইলে ভিউ বদল)
+   ============================================================ */
+window.focusSection = function (name) {
+    document.querySelectorAll("[data-tab]").forEach((b) => {
+        b.classList.toggle("active", b.dataset.tab === name);
+    });
+
+    if (isMobile()) {
+        document.body.dataset.view = name;
+        window.scrollTo({ top: 0 });
+        if (name === "chat") {
+            setTimeout(() => {
+                const box = $("chat-messages");
+                if (box) box.scrollTop = box.scrollHeight;
+            }, 50);
+        }
+        return;
+    }
+
+    if (name === "chat") {
+        const sec = $("chat-section");
+        if (sec) sec.scrollIntoView({ behavior: "smooth", block: "center" });
+        const inp = $("chat-input");
+        if (inp) inp.focus();
+    } else if (name === "notices") {
+        const sec = $("notice-section");
+        if (sec) sec.scrollIntoView({ behavior: "smooth", block: "start" });
+    } else if (name === "feed" || name === "profile") {
+        window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+};
 window.switchTopTab = window.focusSection;
