@@ -198,22 +198,43 @@ window.saveProfileChanges = async function () {
 
 // অফিসিয়াল নোটিশ বোর্ড (শুধুমাত্র Owner প্রকাশ, এডিট ও ডিলিট করতে পারবে)
 window.publishNotice = async function () {
-    if (currentProfile.role !== "owner") return;
+    if (!currentUser) {
+        alert("আগে লগইন করুন।");
+        return;
+    }
+    if (!currentProfile || currentProfile.role !== "owner") {
+        alert("শুধুমাত্র Owner অ্যাকাউন্ট থেকেই অফিসিয়াল নোটিশ প্রকাশ করা যাবে।");
+        return;
+    }
     const input = document.getElementById("notice-input");
+    if (!input) return;
     const text = input.value.trim();
-    if (!text) return;
+    if (!text) {
+        alert("আগে নোটিশের লেখা লিখুন।");
+        return;
+    }
 
-    await addDoc(collection(db, "notices"), {
-        text,
-        author: currentProfile.name,
-        createdAt: serverTimestamp()
-    });
-    await pushNotification(`নতুন নোটিশ: ${text.slice(0, 40)}`);
-    input.value = "";
+    try {
+        await addDoc(collection(db, "notices"), {
+            text,
+            author: currentProfile.name || currentUser.email || "Owner",
+            createdAt: serverTimestamp()
+        });
+        try {
+            await pushNotification(`নতুন নোটিশ: ${text.slice(0, 40)}`);
+        } catch (notifErr) {
+            console.warn("Notification push warning:", notifErr);
+        }
+        input.value = "";
+        alert("নোটিশ সফলভাবে প্রকাশ হয়েছে!");
+    } catch (err) {
+        console.error("Publish notice error:", err);
+        alert("নোটিশ প্রকাশ করা যায়নি: " + err.message);
+    }
 };
 
 window.editNotice = async function (id, oldText) {
-    if (currentProfile.role !== "owner") return;
+    if (!currentProfile || currentProfile.role !== "owner") return;
     const updated = prompt("নোটিশটি এডিট করুন:", oldText);
     if (updated && updated.trim()) {
         await updateDoc(doc(db, "notices", id), { text: updated.trim() });
@@ -221,7 +242,7 @@ window.editNotice = async function (id, oldText) {
 };
 
 window.deleteNotice = async function (id) {
-    if (currentProfile.role !== "owner") return;
+    if (!currentProfile || currentProfile.role !== "owner") return;
     if (confirm("নোটিশটি মুছে ফেলবেন?")) {
         await deleteDoc(doc(db, "notices", id));
     }
@@ -237,7 +258,7 @@ function listenNotices() {
             return;
         }
         list.innerHTML = "";
-        const isOwner = currentProfile.role === "owner";
+        const isOwner = currentProfile && currentProfile.role === "owner";
         snap.forEach((d) => {
             const data = d.data();
             const row = document.createElement("div");
@@ -342,7 +363,7 @@ function renderPostsFeed() {
         const likes = p.likes || [];
         const comments = p.comments || [];
         const isLiked = currentUser && likes.includes(currentUser.uid);
-        const canDelete = currentUser && (p.authorId === currentUser.uid || currentProfile.role === "owner");
+        const canDelete = currentUser && (p.authorId === currentUser.uid || (currentProfile && currentProfile.role === "owner"));
 
         let mediaHTML = "";
         if (p.mediaUrl) {
@@ -463,38 +484,6 @@ window.switchChatTarget = function (roomId, title) {
         collection(db, "chats", activeChatRoom, "messages"),
         orderBy("createdAt", "asc")
     );
-window.focusSection = function (sectionName) {
-    document.querySelectorAll(".top-tab").forEach((btn) => {
-        btn.classList.remove("active");
-    });
-
-    const activeBtn = document.getElementById(`tab-${sectionName}`);
-    if (activeBtn) activeBtn.classList.add("active");
-
-    if (sectionName === "chat") {
-        const chatSec = document.getElementById("chat-section");
-        if (chatSec) {
-            chatSec.scrollIntoView({ behavior: "smooth", block: "center" });
-        }
-        const chatInput = document.getElementById("chat-input");
-        if (chatInput) chatInput.focus();
-    } else if (sectionName === "notices") {
-        const noticeSec = document.getElementById("notice-section");
-        if (noticeSec) {
-            noticeSec.scrollIntoView({ behavior: "smooth", block: "start" });
-        }
-    } else if (sectionName === "feed") {
-        const feedSec = document.getElementById("middle-feed-column");
-        if (feedSec) {
-            feedSec.scrollIntoView({ behavior: "smooth", block: "start" });
-        }
-    }
-};
-
-window.toggleNotifications = function () {
-    const dropdown = document.getElementById("notif-dropdown");
-    if (dropdown) dropdown.classList.toggle("hidden");
-};
 
     unsubscribeChat = onSnapshot(q, (snap) => {
         const win = document.getElementById("chat-messages");
@@ -550,7 +539,7 @@ window.sendMessage = async function () {
     }
 };
 
-// নোটিফিকেশন ও টপ ট্যাব নেভিগেশন
+// নোটিফিকেশন, ট্যাব ও সেকশন নেভিগেশন
 async function pushNotification(message) {
     await addDoc(collection(db, "notifications"), {
         message,
@@ -578,60 +567,39 @@ function listenNotifications() {
     });
 }
 
-window.toggleNotifDropdown = function () {
+window.toggleNotifications = function () {
     const dropdown = document.getElementById("notif-dropdown");
     if (dropdown) dropdown.classList.toggle("hidden");
 };
 
-window.switchTopTab = function (tabName) {
+window.toggleNotifDropdown = window.toggleNotifications;
+
+window.focusSection = function (sectionName) {
     document.querySelectorAll(".top-tab").forEach((btn) => {
-        btn.classList.toggle("active", btn.dataset.tab === tabName);
+        btn.classList.remove("active");
     });
-    document.querySelectorAll(".tab-view").forEach((view) => {
-        view.classList.toggle("hidden", view.id !== `view-${tabName}`);
-    });
-};
-window.publishNotice = async function () {
-    const input = document.getElementById("notice-input");
-    if (!input) {
-        console.error("notice-input element পাওয়া যায়নি");
-        return;
-    }
 
-    if (!currentUser) {
-        alert("আগে লগইন করুন।");
-        return;
-    }
+    const activeBtn = document.getElementById(`tab-${sectionName}`);
+    if (activeBtn) activeBtn.classList.add("active");
 
-    if (!currentProfile || currentProfile.role !== "owner") {
-        alert("শুধুমাত্র Owner অ্যাকাউন্ট থেকেই অফিসিয়াল নোটিশ প্রকাশ করা যাবে।");
-        return;
-    }
-
-    const text = input.value.trim();
-    if (!text) {
-        alert("আগে নোটিশের লেখা লিখুন।");
-        return;
-    }
-
-    try {
-        await addDoc(collection(db, "notices"), {
-            text,
-            author: currentProfile.name || currentUser.email || "Owner",
-            authorId: currentUser.uid,
-            createdAt: serverTimestamp()
-        });
-
-        try {
-            await pushNotification(`নতুন নোটিশ: ${text.slice(0, 40)}`);
-        } catch (notifErr) {
-            console.warn("Notification push warning:", notifErr);
+    if (sectionName === "chat") {
+        const chatSec = document.getElementById("chat-section");
+        if (chatSec) {
+            chatSec.scrollIntoView({ behavior: "smooth", block: "center" });
         }
-
-        input.value = "";
-        alert("নোটিশ সফলভাবে প্রকাশ হয়েছে!");
-    } catch (err) {
-        console.error("Publish notice error:", err);
-        alert("নোটিশ প্রকাশ করা যায়নি: " + err.message);
+        const chatInput = document.getElementById("chat-input");
+        if (chatInput) chatInput.focus();
+    } else if (sectionName === "notices") {
+        const noticeSec = document.getElementById("notice-section");
+        if (noticeSec) {
+            noticeSec.scrollIntoView({ behavior: "smooth", block: "start" });
+        }
+    } else if (sectionName === "feed") {
+        const feedSec = document.getElementById("middle-feed-column");
+        if (feedSec) {
+            feedSec.scrollIntoView({ behavior: "smooth", block: "start" });
+        }
     }
 };
+
+window.switchTopTab = window.focusSection;
