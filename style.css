@@ -1,0 +1,673 @@
+@import url('https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap');
+
+:root {
+    --bg-canvas: #F4F5F7;
+    --bg-surface: #FFFFFF;
+    --bg-soft: #F9FAFB;
+    --bg-hover: #F0F2F5;
+    --border-line: #E4E7EC;
+    --text-dark: #111827;
+    --text-body: #374151;
+    --text-muted: #6B7280;
+    --brand-primary: #18181B;   /* এলিগ্যান্ট ডিপ চারকোল/ব্ল্যাক */
+    --brand-hover: #27272A;
+    --accent-warm: #B45309;     /* নোটিশ বোর্ডের জন্য সূক্ষ্ম অ্যাম্বার */
+    --accent-soft: #FEF3C7;
+    --danger-text: #B91C1C;
+    --danger-bg: #FEF2F2;
+    --shadow-card: 0 1px 3px rgba(16, 24, 40, 0.05), 0 1px 2px rgba(16, 24, 40, 0.03);
+    --shadow-float: 0 12px 30px rgba(16, 24, 40, 0.12);
+}
+
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+    font-family: 'Plus Jakarta Sans', 'Hind Siliguri', sans-serif;
+    user-select: none;
+}
+
+body {
+    background-color: var(--bg-canvas);
+    color: var(--text-dark);
+    min-height: 100vh;
+}
+
+/* লগইন / রেজিস্ট্রেশন পেজ */
+.auth-wrapper {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-height: 100vh;
+    background: linear-gradient(180deg, #FFFFFF 0%, #F4F5F7 100%);
+}
+
+.auth-container {
+    width: 100%;
+    max-width: 420px;
+    padding: 20px;
+}
+
+.brand-header {
+    text-align: center;
+    margin-bottom: 20px;
+}
+
+.brand-header h1 {
+    font-size: 28px;
+    font-weight: 700;
+    color: var(--text-dark);
+    letter-spacing: -0.5px;
+}
+
+.brand-header p {
+    font-size: 13.5px;
+    color: var(--text-muted);
+    margin-top: 4px;
+}
+
+.card {
+    background: var(--bg-surface);
+    border: 1px solid var(--border-line);
+    border-radius: 14px;
+    padding: 24px;
+    box-shadow: var(--shadow-card);
+}
+
+.card h2 {
+    font-size: 18px;
+    font-weight: 700;
+    margin-bottom: 16px;
+    color: var(--text-dark);
+}
+
+/* টপ নেভিগেশন বার */
+.topbar {
+    height: 60px;
+    background: var(--bg-surface);
+    border-bottom: 1px solid var(--border-line);
+    padding: 0 24px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    position: sticky;
+    top: 0;
+    z-index: 1000;
+}
+
+.brand-logo {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 18px;
+    font-weight: 700;
+    color: var(--text-dark);
+}
+
+.brand-mark {
+    width: 34px;
+    height: 34px;
+    border-radius: 9px;
+    background: var(--brand-primary);
+    color: #FFFFFF;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 700;
+    font-size: 15px;
+}
+
+.center-tabs {
+    display: flex;
+    gap: 8px;
+    height: 100%;
+}
+
+.top-tab {
+    background: transparent;
+    border: none;
+    border-bottom: 2.5px solid transparent;
+    color: var(--text-muted);
+    padding: 0 20px;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s ease;
+}
+
+.top-tab:hover {
+    color: var(--text-dark);
+    background: var(--bg-soft);
+}
+
+.top-tab.active {
+    color: var(--text-dark);
+    border-bottom-color: var(--brand-primary);
+}
+
+.right-controls {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+@media (max-width: 840px) {
+    .center-tabs { display: none; }
+}
+
+/* থ্রি-ওয়ে গ্রিড লেআউট */
+.three-way-layout {
+    max-width: 1380px;
+    margin: 22px auto;
+    padding: 0 18px;
+    display: grid;
+    grid-template-columns: 280px minmax(0, 1fr) 340px;
+    gap: 20px;
+    align-items: start;
+}
+
+@media (max-width: 1120px) {
+    .three-way-layout {
+        grid-template-columns: 250px minmax(0, 1fr);
+    }
+    .right-rail {
+        grid-column: 1 / -1;
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 16px;
+    }
+}
+
+@media (max-width: 780px) {
+    .three-way-layout,
+    .right-rail {
+        grid-template-columns: 1fr;
+    }
+}
+
+.panel {
+    background: var(--bg-surface);
+    border: 1px solid var(--border-line);
+    border-radius: 14px;
+    padding: 16px;
+    margin-bottom: 16px;
+    box-shadow: var(--shadow-card);
+}
+
+.sticky-col {
+    position: sticky;
+    top: 78px;
+}
+
+/* ফর্ম ও বাটন */
+input, textarea {
+    width: 100%;
+    padding: 10px 13px;
+    margin-bottom: 10px;
+    background: var(--bg-soft);
+    border: 1px solid var(--border-line);
+    border-radius: 9px;
+    color: var(--text-dark);
+    font-size: 14px;
+    user-select: text;
+    transition: border-color 0.15s, background 0.15s;
+}
+
+input:focus, textarea:focus {
+    outline: none;
+    background: var(--bg-surface);
+    border-color: var(--brand-primary);
+}
+
+.btn-primary {
+    width: 100%;
+    padding: 10px 16px;
+    background: var(--brand-primary);
+    color: #FFFFFF;
+    border: none;
+    border-radius: 9px;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.15s;
+}
+
+.btn-primary:hover {
+    background: var(--brand-hover);
+}
+
+.btn-sub {
+    padding: 8px 13px;
+    background: var(--bg-surface);
+    color: var(--text-dark);
+    border: 1px solid var(--border-line);
+    border-radius: 9px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.15s;
+}
+
+.btn-sub:hover {
+    background: var(--bg-hover);
+}
+
+.switch-text {
+    margin-top: 12px;
+    text-align: center;
+    font-size: 13.5px;
+    color: var(--text-muted);
+}
+
+.switch-text a {
+    color: var(--text-dark);
+    font-weight: 700;
+    text-decoration: underline;
+}
+
+/* বাম কলাম: প্রোফাইল ও নেভিগেশন */
+.profile-summary {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--border-line);
+    margin-bottom: 12px;
+}
+
+.avatar-md {
+    width: 48px;
+    height: 48px;
+    border-radius: 50%;
+    object-fit: cover;
+    border: 1px solid var(--border-line);
+    flex-shrink: 0;
+}
+
+.avatar-sm {
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    object-fit: cover;
+    border: 1px solid var(--border-line);
+    flex-shrink: 0;
+}
+
+.role-pill {
+    display: inline-block;
+    font-size: 11px;
+    font-weight: 600;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: var(--bg-hover);
+    color: var(--text-body);
+    margin-top: 4px;
+}
+
+.side-link {
+    width: 100%;
+    text-align: left;
+    background: transparent;
+    border: none;
+    color: var(--text-body);
+    padding: 10px 12px;
+    border-radius: 9px;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 4px;
+}
+
+.side-link:hover, .side-link.active {
+    background: var(--bg-hover);
+    color: var(--text-dark);
+}
+
+/* মাঝের কলাম: নোটিশ বোর্ড, ফিল্টার ও পোস্ট */
+.notice-banner {
+    background: var(--bg-surface);
+    border: 1px solid var(--border-line);
+    border-left: 4px solid var(--accent-warm);
+    border-radius: 14px;
+    padding: 16px;
+    margin-bottom: 16px;
+    box-shadow: var(--shadow-card);
+}
+
+.notice-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 10px 0;
+    border-top: 1px solid var(--border-line);
+}
+
+.notice-row:first-child {
+    border-top: none;
+    padding-top: 4px;
+}
+
+.feed-filter-bar {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 16px;
+}
+
+.filter-chip {
+    padding: 7px 14px;
+    border-radius: 999px;
+    border: 1px solid var(--border-line);
+    background: var(--bg-surface);
+    color: var(--text-muted);
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.filter-chip.active {
+    background: var(--brand-primary);
+    color: #FFFFFF;
+    border-color: var(--brand-primary);
+}
+
+.post-card {
+    background: var(--bg-surface);
+    border: 1px solid var(--border-line);
+    border-radius: 14px;
+    padding: 18px;
+    margin-bottom: 16px;
+    box-shadow: var(--shadow-card);
+}
+
+.post-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 10px;
+}
+
+.post-author-box {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.post-media-box {
+    width: 100%;
+    max-height: 460px;
+    object-fit: cover;
+    border-radius: 10px;
+    margin-top: 12px;
+    border: 1px solid var(--border-line);
+}
+
+.post-stats-bar {
+    display: flex;
+    justify-content: space-between;
+    font-size: 12.5px;
+    color: var(--text-muted);
+    padding: 10px 0 6px;
+    border-bottom: 1px solid var(--border-line);
+}
+
+.post-action-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    padding-top: 8px;
+}
+
+.post-action-btn {
+    background: transparent;
+    border: none;
+    color: var(--text-body);
+    padding: 8px;
+    border-radius: 8px;
+    font-size: 13.5px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.post-action-btn:hover {
+    background: var(--bg-hover);
+}
+
+.post-action-btn.active-like {
+    color: var(--text-dark);
+    background: var(--bg-hover);
+}
+
+.comments-wrap {
+    margin-top: 10px;
+    padding-top: 10px;
+    border-top: 1px solid var(--border-line);
+}
+
+.comment-bubble {
+    background: var(--bg-soft);
+    border: 1px solid var(--border-line);
+    padding: 8px 12px;
+    border-radius: 9px;
+    font-size: 13px;
+    color: var(--text-body);
+    margin-bottom: 6px;
+}
+
+/* ডান কলাম: মেম্বারস ও চ্যাট */
+.member-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px;
+    border-radius: 9px;
+    cursor: pointer;
+    margin-bottom: 4px;
+}
+
+.member-item:hover, .member-item.selected {
+    background: var(--bg-hover);
+}
+
+.online-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #16A34A;
+}
+
+.chat-box-area {
+    height: 290px;
+    overflow-y: auto;
+    background: var(--bg-soft);
+    border: 1px solid var(--border-line);
+    border-radius: 10px;
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-bottom: 10px;
+}
+
+.bubble {
+    max-width: 82%;
+    padding: 9px 12px;
+    border-radius: 12px;
+    font-size: 13.5px;
+    line-height: 1.45;
+}
+
+.bubble.mine {
+    align-self: flex-end;
+    background: var(--brand-primary);
+    color: #FFFFFF;
+}
+
+.bubble.theirs {
+    align-self: flex-start;
+    background: var(--bg-surface);
+    color: var(--text-dark);
+    border: 1px solid var(--border-line);
+}
+
+/* নোটিফিকেশন ও মোডাল */
+.icon-badge-btn {
+    position: relative;
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    background: var(--bg-soft);
+    border: 1px solid var(--border-line);
+    color: var(--text-dark);
+    cursor: pointer;
+    font-size: 15px;
+}
+
+.count-pill {
+    position: absolute;
+    top: -4px;
+    right: -4px;
+    background: var(--danger-text);
+    color: #FFFFFF;
+    font-size: 10px;
+    font-weight: 700;
+    padding: 2px 5px;
+    border-radius: 99px;
+}
+
+.notif-popover {
+    position: absolute;
+    top: 56px;
+    right: 24px;
+    width: 320px;
+    max-height: 350px;
+    overflow-y: auto;
+    background: var(--bg-surface);
+    border: 1px solid var(--border-line);
+    border-radius: 14px;
+    padding: 14px;
+    z-index: 1200;
+    box-shadow: var(--shadow-float);
+}
+
+.modal-card {
+    position: fixed;
+    top: 78px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 92%;
+    max-width: 430px;
+    background: var(--bg-surface);
+    border: 1px solid var(--border-line);
+    border-radius: 14px;
+    padding: 22px;
+    z-index: 1500;
+    box-shadow: var(--shadow-float);
+}
+
+.hidden {
+    display: none !important;
+}
+/* === Modern White & Slate Editorial Patch (Append at bottom of style.css) === */
+:root {
+    --bg-canvas: #F6F7F9;
+    --bg-surface: #FFFFFF;
+    --bg-soft: #F9FAFB;
+    --bg-hover: #EEF1F5;
+    --border-line: #E2E6EC;
+    --text-dark: #0F172A;
+    --text-body: #334155;
+    --text-muted: #64748B;
+    --brand-primary: #0F172A;
+    --brand-hover: #1E293B;
+    --accent-warm: #B45309;
+    --accent-soft: #FEF3C7;
+    --shadow-card: 0 4px 16px rgba(15, 23, 42, 0.04), 0 1px 3px rgba(15, 23, 42, 0.03);
+    --shadow-float: 0 18px 40px rgba(15, 23, 42, 0.12);
+}
+
+@keyframes uiFadeSlideUp {
+    from {
+        opacity: 0;
+        transform: translateY(12px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+@keyframes gentlePulse {
+    0%, 100% { transform: scale(1); }
+    50% { transform: scale(1.03); }
+}
+
+body {
+    background: linear-gradient(180deg, #FFFFFF 0%, var(--bg-canvas) 260px) !important;
+    color: var(--text-dark) !important;
+}
+
+/* লগইন পেজ একদম মাঝখানে আনা ও অ্যানিমেশন */
+body.auth-page,
+.auth-wrapper,
+.auth-container {
+    display: flex !important;
+    flex-direction: column !important;
+    justify-content: center !important;
+    align-items: center !important;
+    min-height: 100vh !important;
+    width: 100% !important;
+    margin: 0 auto !important;
+}
+
+.auth-container > *,
+.auth-wrapper .card,
+.auth-container .card {
+    width: 100%;
+    max-width: 420px;
+    animation: uiFadeSlideUp 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* কার্ড, পোস্ট ও প্যানেলে স্মুথ অ্যানিমেশন ও হোভার */
+.panel,
+.card,
+.post-card,
+.notice-banner {
+    background: var(--bg-surface) !important;
+    border-color: var(--border-line) !important;
+    box-shadow: var(--shadow-card) !important;
+    animation: uiFadeSlideUp 0.35s ease both;
+    transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease !important;
+}
+
+.post-card:hover,
+.panel:hover {
+    border-color: #CBD5E1 !important;
+    box-shadow: 0 8px 24px rgba(15, 23, 42, 0.07) !important;
+}
+
+.btn-primary,
+.btn-sub,
+.post-action-btn,
+.filter-chip,
+.side-link,
+.top-tab {
+    transition: transform 0.16s ease, background-color 0.18s ease, color 0.18s ease, border-color 0.18s ease !important;
+}
+
+.btn-primary:active,
+.btn-sub:active,
+.post-action-btn:active {
+    transform: scale(0.97);
+}
+
+.post-action-btn.active-like {
+    animation: gentlePulse 0.28s ease;
+}
+
+.bubble {
+    animation: uiFadeSlideUp 0.22s ease both;
+}
