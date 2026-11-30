@@ -559,3 +559,47 @@ window.switchTopTab = function (tabName) {
         view.classList.toggle("hidden", view.id !== `view-${tabName}`);
     });
 };
+window.publishNotice = async function () {
+    const input = document.getElementById("notice-input");
+    if (!input) {
+        console.error("notice-input element পাওয়া যায়নি");
+        return;
+    }
+
+    if (!currentUser) {
+        alert("আগে লগইন করুন।");
+        return;
+    }
+
+    if (!currentProfile || currentProfile.role !== "owner") {
+        alert("শুধুমাত্র Owner অ্যাকাউন্ট থেকেই অফিসিয়াল নোটিশ প্রকাশ করা যাবে।");
+        return;
+    }
+
+    const text = input.value.trim();
+    if (!text) {
+        alert("আগে নোটিশের লেখা লিখুন।");
+        return;
+    }
+
+    try {
+        await addDoc(collection(db, "notices"), {
+            text,
+            author: currentProfile.name || currentUser.email || "Owner",
+            authorId: currentUser.uid,
+            createdAt: serverTimestamp()
+        });
+
+        try {
+            await pushNotification(`নতুন নোটিশ: ${text.slice(0, 40)}`);
+        } catch (notifErr) {
+            console.warn("Notification push warning:", notifErr);
+        }
+
+        input.value = "";
+        alert("নোটিশ সফলভাবে প্রকাশ হয়েছে!");
+    } catch (err) {
+        console.error("Publish notice error:", err);
+        alert("নোটিশ প্রকাশ করা যায়নি: " + err.message);
+    }
+};
