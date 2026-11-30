@@ -667,6 +667,69 @@ body.auth-page,
 .post-action-btn.active-like {
     animation: gentlePulse 0.28s ease;
 }
+/* === Mobile Responsive Patch (Append at bottom of style.css) === */
+html, body {
+    max-width: 100%;
+    overflow-x: hidden;
+}
+
+img, video {
+    max-width: 100%;
+    height: auto;
+}
+
+@media (max-width: 768px) {
+    .main-layout,
+    .feed-grid,
+    .app-grid,
+    .dashboard-grid,
+    .layout-container,
+    [class*="grid"],
+    [class*="layout"] {
+        display: flex !important;
+        flex-direction: column !important;
+        grid-template-columns: 1fr !important;
+        width: 100% !important;
+        gap: 12px !important;
+        padding: 10px !important;
+    }
+
+    .sidebar,
+    .left-sidebar,
+    .right-sidebar,
+    .panel,
+    .card,
+    .post-card,
+    .chat-box,
+    .chat-container {
+        width: 100% !important;
+        max-width: 100% !important;
+        min-width: 0 !important;
+        box-sizing: border-box !important;
+    }
+
+    .top-nav,
+    .top-tabs,
+    .post-action-row {
+        flex-wrap: wrap !important;
+        gap: 6px !important;
+    }
+
+    #chat-messages,
+    .chat-messages {
+        max-height: 320px !important;
+        overflow-y: auto !important;
+    }
+
+    input,
+    textarea,
+    select,
+    button {
+        max-width: 100% !important;
+        box-sizing: border-box !important;
+    }
+}
+
 
 .bubble {
     animation: uiFadeSlideUp 0.22s ease both;
