@@ -463,6 +463,38 @@ window.switchChatTarget = function (roomId, title) {
         collection(db, "chats", activeChatRoom, "messages"),
         orderBy("createdAt", "asc")
     );
+window.focusSection = function (sectionName) {
+    document.querySelectorAll(".top-tab").forEach((btn) => {
+        btn.classList.remove("active");
+    });
+
+    const activeBtn = document.getElementById(`tab-${sectionName}`);
+    if (activeBtn) activeBtn.classList.add("active");
+
+    if (sectionName === "chat") {
+        const chatSec = document.getElementById("chat-section");
+        if (chatSec) {
+            chatSec.scrollIntoView({ behavior: "smooth", block: "center" });
+        }
+        const chatInput = document.getElementById("chat-input");
+        if (chatInput) chatInput.focus();
+    } else if (sectionName === "notices") {
+        const noticeSec = document.getElementById("notice-section");
+        if (noticeSec) {
+            noticeSec.scrollIntoView({ behavior: "smooth", block: "start" });
+        }
+    } else if (sectionName === "feed") {
+        const feedSec = document.getElementById("middle-feed-column");
+        if (feedSec) {
+            feedSec.scrollIntoView({ behavior: "smooth", block: "start" });
+        }
+    }
+};
+
+window.toggleNotifications = function () {
+    const dropdown = document.getElementById("notif-dropdown");
+    if (dropdown) dropdown.classList.toggle("hidden");
+};
 
     unsubscribeChat = onSnapshot(q, (snap) => {
         const win = document.getElementById("chat-messages");
