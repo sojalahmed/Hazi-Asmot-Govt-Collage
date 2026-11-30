@@ -2,42 +2,46 @@
 <html lang="bn">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>কলেজ কমিউনিটি - লগইন</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>কলেজ কানেক্ট — লগইন</title>
     <link rel="stylesheet" href="style.css">
 </head>
-<body oncontextmenu="return false;"> <!-- রাইট ক্লিক প্রোটেকশন -->
+<body oncontextmenu="return false;">
 
-    <div class="auth-container">
-        <div class="brand-header">
-            <h1>কলেজ কানেক্ট</h1>
-            <p>শিক্ষার্থীদের নিজস্ব সোশ্যাল নেটওয়ার্ক ও নোটিশ বোর্ড</p>
-        </div>
+    <button class="theme-float icon-btn" id="theme-btn" onclick="toggleTheme()" title="থিম পরিবর্তন">🌙</button>
 
-        <!-- লগইন ফর্ম -->
-        <div class="card" id="login-box">
-            <h2>অ্যাকাউন্টে প্রবেশ করুন</h2>
-            <input type="text" id="login-email" placeholder="ইমেইল বা ইউজারনেম">
-            <input type="password" id="login-password" placeholder="পাসওয়ার্ড">
-            <button onclick="loginUser()" class="btn-primary">লগইন করুন</button>
-            <p class="switch-text">অ্যাকাউন্ট নেই? <a href="#" onclick="toggleAuth()">নতুন অ্যাকাউন্ট খুলুন</a></p>
-        </div>
+    <div class="auth-wrapper">
+        <div class="auth-container">
+            <div class="brand-header">
+                <div class="brand-mark big">C</div>
+                <h1>কলেজ কানেক্ট</h1>
+                <p>শিক্ষার্থীদের নিজস্ব সোশ্যাল নেটওয়ার্ক ও নোটিশ বোর্ড</p>
+            </div>
 
-        <!-- রেজিস্ট্রেশন ফর্ম -->
-        <div class="card hidden" id="signup-box">
-            <h2>নতুন অ্যাকাউন্ট তৈরি করুন</h2>
-            <input type="text" id="reg-name" placeholder="আপনার পুরো নাম">
-            <input type="text" id="reg-username" placeholder="ইউজারনেম (যেমন: shujal_27)">
-            <input type="email" id="reg-email" placeholder="ইমেইল এড্রেস">
-            <input type="password" id="reg-password" placeholder="পাসওয়ার্ড (কমপক্ষে ৬ অক্ষর)">
-            <button onclick="registerUser()" class="btn-primary">অ্যাকাউন্ট তৈরি করুন</button>
-            <p class="switch-text">আগেই অ্যাকাউন্ট আছে? <a href="#" onclick="toggleAuth()">লগইন করুন</a></p>
+            <!-- লগইন ফর্ম -->
+            <div class="card" id="login-box">
+                <h2>অ্যাকাউন্টে প্রবেশ করুন</h2>
+                <input type="email" id="login-email" placeholder="ইমেইল" autocomplete="email">
+                <input type="password" id="login-password" placeholder="পাসওয়ার্ড" autocomplete="current-password">
+                <button onclick="loginUser()" class="btn-primary" id="login-btn">লগইন করুন</button>
+                <p class="switch-text">অ্যাকাউন্ট নেই? <a href="#" onclick="toggleAuth(); return false;">নতুন অ্যাকাউন্ট খুলুন</a></p>
+            </div>
+
+            <!-- রেজিস্ট্রেশন ফর্ম -->
+            <div class="card hidden" id="signup-box">
+                <h2>নতুন অ্যাকাউন্ট তৈরি করুন</h2>
+                <input type="text" id="reg-name" placeholder="আপনার পুরো নাম" autocomplete="name">
+                <input type="text" id="reg-username" placeholder="ইউজারনেম (যেমন: shujal_27)" autocomplete="username">
+                <input type="email" id="reg-email" placeholder="ইমেইল এড্রেস" autocomplete="email">
+                <input type="password" id="reg-password" placeholder="পাসওয়ার্ড (কমপক্ষে ৬ অক্ষর)" autocomplete="new-password">
+                <button onclick="registerUser()" class="btn-primary" id="reg-btn">অ্যাকাউন্ট তৈরি করুন</button>
+                <p class="switch-text">আগেই অ্যাকাউন্ট আছে? <a href="#" onclick="toggleAuth(); return false;">লগইন করুন</a></p>
+            </div>
         </div>
     </div>
 
     <script type="module" src="app.js"></script>
     <script>
-        // লগইন ও সাইনআপ বক্স পরিবর্তন করার সাধারণ ফাংশন
         function toggleAuth() {
             document.getElementById('login-box').classList.toggle('hidden');
             document.getElementById('signup-box').classList.toggle('hidden');
